@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
@@ -56,12 +56,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -196,7 +194,7 @@ internal fun NowPlayingScreen(
 
     BackHandler(enabled = active) { goBack() }
     Box(Modifier.fillMaxSize().semantics { paneTitle = page.title }) {
-        OndaviArtworkWash(cover, Modifier.matchParentSize())
+        OndaviPlayerAtmosphere(cover, Modifier.matchParentSize())
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
@@ -213,30 +211,29 @@ internal fun NowPlayingScreen(
                 }
             },
             bottomBar = {
-                if (page == PlayerPage.Main) {
-                    Column(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(
-                            horizontal = OndaviSpace.screen, vertical = OndaviSpace.half
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
-                    ) {
+                Column(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                        listOf(Color.Transparent, OndaviColor.playerGlass, OndaviColor.playerPanelBottom)
+                    )).navigationBarsPadding().padding(horizontal = OndaviSpace.playerControlGutter),
+                    verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
+                ) {
+                    val expandedArtwork = page == PlayerPage.Main
+                    if (current != null) {
+                        PlayerTrack(
+                            current, if (expandedArtwork) null else cover,
+                            compact = !expandedArtwork, favorites, libraryActions,
+                            onShowArtwork = { destination = PlayerPage.Main }
+                        )
+                    }
+                    val transition = LocalPlayerTransition.current.takeIf { expandedArtwork }
+                    CompositionLocalProvider(LocalPlayerTransition provides transition) {
                         if (current != null) PlayerControls(player, playback, current.mediaId)
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.large, Alignment.CenterHorizontally)
-                        ) {
-                            if (currentSong != null) {
-                                OndaviIconButton(LyricIcon, "Lyrics", { destination = PlayerPage.Lyrics })
-                            }
-                            OndaviIconButton(QueueIcon, "Queue", { destination = PlayerPage.Queue })
-                        }
                     }
-                } else if (page == PlayerPage.Lyrics) {
-                    Column(Modifier.navigationBarsPadding()) {
-                        CompositionLocalProvider(LocalPlayerTransition provides null) {
-                            MiniPlayer(player, playback, artworkLoader) { destination = PlayerPage.Main }
-                        }
-                    }
+                    PlayerTools(
+                        player, playback, page, currentSong != null,
+                        onLyrics = { destination = if (page == PlayerPage.Lyrics) PlayerPage.Main else PlayerPage.Lyrics },
+                        onQueue = { destination = if (page == PlayerPage.Queue) PlayerPage.Main else PlayerPage.Queue }
+                    )
                 }
             }
         ) { padding ->
@@ -247,23 +244,15 @@ internal fun NowPlayingScreen(
                 }
                 PlayerPage.Queue -> PlayerQueue(player, playback, artworkLoader, libraryActions, body)
                 PlayerPage.Main -> BoxWithConstraints(body) {
-                    val metadataHeight = with(LocalDensity.current) {
-                        OndaviType.trackTitle.lineHeight.toDp() * 2 + OndaviType.trackArtist.lineHeight.toDp() * 2
-                    } + OndaviSpace.large
-                    val coverWidth = minOf(
-                        OndaviSpace.playerCoverMax, maxHeight * OndaviSpace.PlayerArtworkHeightFraction,
-                        (maxHeight - metadataHeight).coerceAtLeast(OndaviSpace.artwork)
-                    )
-                    LazyColumn(
-                        Modifier.fillMaxSize(), contentPadding = PaddingValues(
-                            start = OndaviSpace.screen, end = OndaviSpace.screen,
-                            top = OndaviSpace.small, bottom = OndaviSpace.medium
-                        ),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (current != null) item("playing") {
-                            PlayerDetails(current, cover, coverWidth, favorites, libraryActions)
-                        }
+                    val coverWidth = minOf(OndaviSpace.playerCoverMax,
+                        maxWidth - OndaviSpace.playerCoverGutter * 2, maxHeight - OndaviSpace.small * 2)
+                    if (current != null && coverWidth > OndaviSpace.none) {
+                        OndaviCover(
+                            cover,
+                            Modifier.align(Alignment.Center).sharedPlayerPart(current.mediaId, "cover", artwork = true)
+                                .size(coverWidth),
+                            shape = OndaviShape.artwork
+                        )
                     }
                 }
             }
@@ -318,54 +307,58 @@ private fun PlayerQueue(
 
 @Composable
 @OptIn(UnstableApi::class)
-private fun PlayerDetails(
+private fun PlayerTrack(
     current: MediaItem,
     cover: Bitmap?,
-    coverWidth: Dp,
+    compact: Boolean,
     favorites: Set<String>,
-    libraryActions: LibraryActions?
+    libraryActions: LibraryActions?,
+    onShowArtwork: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+    val song = remember(current) { current.librarySong() }
+    val open = libraryActions?.openCatalog
+    Row(
+        Modifier.fillMaxWidth().padding(top = OndaviSpace.half, bottom = OndaviSpace.half),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) OndaviSpace.small else OndaviSpace.none),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        OndaviCover(
-            cover,
-            Modifier.sharedPlayerPart(current.mediaId, "cover", artwork = true)
-                .widthIn(max = coverWidth).fillMaxWidth().aspectRatio(1f),
-            shape = OndaviShape.card
-        )
-        val song = remember(current) { current.librarySong() }
-        val open = libraryActions?.openCatalog
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)) {
-                val openTrack = libraryActions?.openTrackTarget
-                Text(
-                    current.title(), style = OndaviType.trackTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = if (song != null && !song.isLocal && openTrack != null) {
-                        Modifier.heightIn(min = OndaviSpace.touch)
-                            .ondaviClickable(onClickLabel = "Open release for ${song.title}") { openTrack(song) }
-                    } else Modifier
-                )
-                if (song != null) {
-                    ArtistCredits(song.artist, song.metadata.artists, open, maxLines = 2, style = OndaviType.trackArtist)
-                }
-                else current.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let {
-                    Text(it, style = OndaviType.trackArtist, color = OndaviColor.muted,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+        if (compact) {
+            OndaviCover(
+                cover, Modifier.size(OndaviSpace.touch)
+                    .ondaviClickable(onClickLabel = "Show cover artwork", onClick = onShowArtwork)
+            )
+        }
+        val openTrack = libraryActions?.openTrackTarget
+        val trackLink = if (!compact && song != null && !song.isLocal && openTrack != null) {
+            Modifier.heightIn(min = OndaviSpace.touch)
+                .ondaviClickable(onClickLabel = "Open release for ${song.title}") { openTrack(song) }
+        } else Modifier
+        Column(
+            Modifier.weight(1f).then(trackLink),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.half, Alignment.CenterVertically)
+        ) {
+            Text(
+                current.title(), style = if (compact) OndaviType.row else OndaviType.playerTitle,
+                maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis
+            )
+            if (song != null) {
+                ArtistCredits(song.artist, song.metadata.artists, open, maxLines = 1,
+                    style = if (compact) OndaviType.secondary else OndaviType.trackArtist)
             }
-            if (song != null && libraryActions != null) {
-                FavoriteButton(song.id in favorites) { libraryActions.toggleFavorite(song) }
-                TrackMenu { close ->
-                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
-                        close()
-                        libraryActions.addToPlaylist(song)
-                    })
-                    DownloadSongMenu(song, libraryActions.downloads, close)
-                    TrackNavigationMenu(song, open, close, libraryActions.startRadio)
-                }
+            else current.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let {
+                Text(it, style = if (compact) OndaviType.secondary else OndaviType.trackArtist, color = OndaviColor.muted,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (song != null && libraryActions != null) {
+            FavoriteButton(song.id in favorites) { libraryActions.toggleFavorite(song) }
+            TrackMenu { close ->
+                DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+                    close()
+                    libraryActions.addToPlaylist(song)
+                })
+                DownloadSongMenu(song, libraryActions.downloads, close)
+                TrackNavigationMenu(song, open, close, libraryActions.startRadio)
             }
         }
     }
@@ -381,45 +374,65 @@ private fun PlayerControls(player: MediaController, playback: PlaybackView, medi
         PlayerProgress(player, playback, mediaId)
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OndaviIconButton(
-                ShuffleIcon, if (playback.shuffle) "Shuffle · On" else "Shuffle · Off",
-                { player.shuffleModeEnabled = !playback.shuffle }, selected = playback.shuffle,
-                tint = if (playback.shuffle) OndaviColor.text else OndaviColor.muted
-            )
             OndaviIconButton(PreviousIcon, "Previous", {
                 player.seekToPrevious()
                 if (player.playWhenReady && playback.state == Player.STATE_IDLE) player.prepare()
-            })
+            }, iconSize = OndaviSpace.playerSkipGlyph)
             OndaviIconButton(
                 if (playback.showPause) PauseIcon else PlayIcon,
                 if (playback.showPause) "Pause" else "Play",
                 { player.togglePlayback(playback) },
                 Modifier.sharedPlayerPart(mediaId, "play").size(OndaviSpace.play),
-                iconSize = OndaviSpace.playerIcon
+                iconSize = OndaviSpace.playerPlayGlyph
             )
             OndaviIconButton(
                 NextIcon, "Next", { player.skipNext() },
-                Modifier.sharedPlayerPart(mediaId, "next"), enabled = playback.canSkip
+                Modifier.sharedPlayerPart(mediaId, "next"), enabled = playback.canSkip,
+                iconSize = OndaviSpace.playerSkipGlyph
             )
-            val repeatLabel = when (playback.repeat) {
-                Player.REPEAT_MODE_ALL -> "Repeat · All"
-                Player.REPEAT_MODE_ONE -> "Repeat · One"
-                else -> "Repeat · Off"
-            }
-            OndaviIconButton(if (playback.repeat == Player.REPEAT_MODE_ONE) RepeatOneIcon else RepeatIcon, repeatLabel, {
+        }
+        if (playback.error != null) Text(playback.error, color = OndaviColor.danger, style = OndaviType.body)
+        else if (playback.state == Player.STATE_BUFFERING) Text("Buffering…", style = OndaviType.secondary)
+    }
+}
+
+@Composable
+private fun PlayerTools(
+    player: MediaController, playback: PlaybackView, page: PlayerPage, lyricsAvailable: Boolean,
+    onLyrics: () -> Unit, onQueue: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        val hasTrack = playback.current != null
+        OndaviIconButton(
+            ShuffleIcon, if (playback.shuffle) "Shuffle · On" else "Shuffle · Off",
+            { player.shuffleModeEnabled = !playback.shuffle },
+            Modifier.size(OndaviSpace.playerToolSize), enabled = hasTrack, selected = playback.shuffle,
+            tint = if (playback.shuffle) OndaviColor.text else OndaviColor.muted
+        )
+        OndaviIconButton(LyricIcon, "Lyrics", onLyrics, Modifier.size(OndaviSpace.playerToolSize),
+            enabled = lyricsAvailable, selected = page == PlayerPage.Lyrics)
+        OndaviIconButton(QueueIcon, "Queue", onQueue, Modifier.size(OndaviSpace.playerToolSize),
+            selected = page == PlayerPage.Queue)
+        val repeatLabel = when (playback.repeat) {
+            Player.REPEAT_MODE_ALL -> "Repeat · All"
+            Player.REPEAT_MODE_ONE -> "Repeat · One"
+            else -> "Repeat · Off"
+        }
+        OndaviIconButton(
+            if (playback.repeat == Player.REPEAT_MODE_ONE) RepeatOneIcon else RepeatIcon,
+            repeatLabel, {
                 player.repeatMode = when (playback.repeat) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                     Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                     else -> Player.REPEAT_MODE_OFF
                 }
-            }, selected = playback.repeat != Player.REPEAT_MODE_OFF,
-                tint = if (playback.repeat == Player.REPEAT_MODE_OFF) OndaviColor.muted else OndaviColor.text)
-        }
-        if (playback.error != null) Text(playback.error, color = OndaviColor.danger, style = OndaviType.body)
-        else if (playback.state == Player.STATE_BUFFERING) Text("Buffering…", style = OndaviType.secondary)
+            }, Modifier.size(OndaviSpace.playerToolSize), enabled = hasTrack,
+            selected = playback.repeat != Player.REPEAT_MODE_OFF,
+            tint = if (playback.repeat == Player.REPEAT_MODE_OFF) OndaviColor.muted else OndaviColor.text
+        )
     }
 }
 

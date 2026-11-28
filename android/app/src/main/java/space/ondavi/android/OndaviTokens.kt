@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal object OndaviSpace {
-    const val PlayerArtworkHeightFraction = 0.76f
     const val LyricAnchorFraction = 0.28f
     val none = 0.dp
     val line = 1.dp
@@ -31,7 +30,6 @@ internal object OndaviSpace {
     val row = 72.dp
     val play = 64.dp
     val icon = 24.dp
-    val playerIcon = 32.dp
     val smallIcon = 16.dp
     val sliderTrack = 4.dp
     val sliderThumb = 12.dp
@@ -39,6 +37,12 @@ internal object OndaviSpace {
     val skeletonLine = 12.dp
     val dialogWidth = 480.dp
     val playerCoverMax = 384.dp
+    val playerCoverGutter = 22.dp
+    val playerControlGutter = 28.dp
+    val playerPlayGlyph = 38.dp
+    val playerSkipGlyph = 28.dp
+    val playerToolSize = 52.dp
+    val lyricFade = 36.dp
     val pickerListMax = 288.dp
     val notesMaxHeight = 400.dp
     val railCard = 128.dp
@@ -87,6 +91,12 @@ internal object OndaviColor {
     val lyricEmphasis = Color.White.copy(alpha = 0.085f)
     val lyricInactive = Color(0xffb5b4c0)
     val lyricPast = Color(0xff9796a3)
+    val playerGlass = Color(0xa314151d)
+    val playerPanelBottom = Color(0xf10b0c11)
+    val playerArtworkTopScrim = Color(0x94101119)
+    val playerArtworkMiddleScrim = Color(0xad101119)
+    val playerArtworkEndScrim = Color(0xf00b0b10)
+    const val playerBackdropOpacity = 0.72f
 
     val material = darkColorScheme(
         primary = accent, onPrimary = ink,
@@ -117,8 +127,9 @@ internal object OndaviType {
     val screen = text(36, 42, FontWeight.Bold, -1.15f)
     val section = text(23, 28, FontWeight.SemiBold, -0.45f)
     val trackTitle = text(30, 34, FontWeight.Bold, -0.8f)
+    val playerTitle = text(25, 30, FontWeight.Bold, -0.55f)
     val trackArtist = text(17, 24, FontWeight.Normal)
-    val lyric = text(30, 39, FontWeight.Bold, -0.65f)
+    val lyric = text(34, 42, FontWeight.Bold, -0.9f)
     val row = text(16, 22, FontWeight.Medium)
     val body = text(15, 22, FontWeight.Normal)
     val secondary = text(13, 18, FontWeight.Normal)
@@ -150,6 +161,7 @@ internal object OndaviMotion {
     private const val shimmerMs = 1_300
     const val PressedScale = 0.975f
     val glassBlur = 32.dp
+    val playerBackdropBlur = 60.dp
 
     fun <T> screen() = tween<T>(screenMs, easing = standard)
     fun <T> sheet() = tween<T>(sheetMs, easing = emphasized)

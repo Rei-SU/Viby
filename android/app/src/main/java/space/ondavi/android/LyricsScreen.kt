@@ -30,9 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
@@ -165,10 +170,10 @@ private fun SyncedLines(
                 else scroll.scrollToItem(index, offset)
             }
             LazyColumn(
-                Modifier.fillMaxSize(), state = scroll,
+                Modifier.fillMaxSize().lyricEdgeFade(), state = scroll,
                 contentPadding = PaddingValues(
                     start = OndaviSpace.medium, end = OndaviSpace.screen,
-                    top = OndaviSpace.medium, bottom = bottom
+                    top = OndaviSpace.large, bottom = bottom
                 ),
                 verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
             ) {
@@ -181,6 +186,21 @@ private fun SyncedLines(
                 item { LyricsSource("LRCLIB") }
             }
         }
+    }
+}
+
+private fun Modifier.lyricEdgeFade() = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    val edge = OndaviSpace.lyricFade.toPx().coerceAtMost(size.height / 2)
+    val fade = if (size.height > 0) edge / size.height else 0f
+    val mask = Brush.verticalGradient(
+        0f to Color.Transparent, fade to Color.Black,
+        (1f - fade) to Color.Black, 1f to Color.Transparent
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(mask, blendMode = BlendMode.DstIn)
     }
 }
 

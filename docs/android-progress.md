@@ -29,7 +29,7 @@ Update this document after each completed Android task. Record what changed, whi
 | Next · Account and library sync verification | Desktop library transfer to Android passed on the Galaxy S25. Use an isolated Supabase project to verify Android-to-desktop edits, concurrent changes, recovery, sign-out, account changes, export and deletion. The migration that retains deletions for long-offline clients passed local PostgreSQL checks and still needs deployment. [Architecture](android-architecture.md#local-library-and-desktop-interoperability) |
 | Connect verification | Use the same isolated setup to check Android-to-desktop and desktop-to-Android remote controls, failed and successful handoffs, mirrored lyrics, foreground restrictions and audio focus. [Connect contract](../src/shared/connect.ts) |
 | Signed-out device verification | Check playlist reordering and scrolling on long lists, notification and lock-screen artwork, metered networks, storage pressure, and process death on physical devices. Basic lock-screen controls, Bluetooth playback, headset controls and automatic Offline mode passed on the Galaxy S25. [Architecture](android-architecture.md#implementation-and-release) |
-| Visual design | The audit, design system, screen redesign and motion polish are complete. Phase 4 covers the final screen sweep, physical Galaxy S25 behavior and performance, and remaining accessibility checks. [Latest player and motion preview](android-ui-design/phase-3/README.md) |
+| Visual design | The expanded player redesign is ready for review. The next group is Home, Search and Library. Final physical-device performance and accessibility checks remain. [Latest player preview](android-ui-design/player-review/README.md) |
 | Public release | Resolve which network catalog and audio resolver can ship. Verify clean installs, data retention across signed upgrades and the hosted update flow with the intended signing identity before publishing an APK. [Release plan](android-architecture.md#implementation-and-release) |
 
 Android uses in-queue drag handles and **Play next** or **Add to queue** from other screens. These work with the phone’s separate browsing and queue screens. Desktop tray, launch-at-login, taskbar controls, and integration with the local Discord desktop app are platform-specific. Android covers system playback controls through Media3. Android release notes and update behavior are part of release work.
@@ -48,6 +48,12 @@ Reviewed all 196 commits through `main` at `5bebb27` and verified that the remot
 | Android release follow-up | The release build has update checking and **What's New**. The first-upgrade case has automated coverage. The signed install and upgrade still need a device check against release artifacts. Desktop commits `88b264a`, `95b2036`, `0440baf`. [Desktop release checks](../TESTING.md) |
 
 ## Verification log
+
+### 2026-11-28 · Expanded player redesign preview
+
+- The cover now has its own stage. An artwork-derived backdrop continues behind the full player, lyrics and queue. All three views share the same controls, including seeking, transport, shuffle and repeat. Lyrics has larger timed lines and soft fades at the edges.
+- Both APK variants built. The Android instrumented suite passed all 33 tests on the emulator. Smoke checks covered switching views during playback, manual lyric scroll, Follow lyrics, tap-to-seek, and all shuffle and repeat states. The S25 was disconnected at the install check.
+- This pass focuses on the expanded player. Home, Search and Library are the next group. [Player, lyrics and queue screenshots](android-ui-design/player-review/README.md)
 
 ### 2026-11-28 · Mobile player and motion polish
 

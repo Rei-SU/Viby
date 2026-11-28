@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -47,6 +48,31 @@ internal fun OndaviGlassArtwork(bitmap: Bitmap?, modifier: Modifier = Modifier) 
                 alpha = OndaviColor.glassArtworkOpacity, contentScale = ContentScale.Crop
             )
         }
+    }
+}
+
+@Composable
+internal fun OndaviPlayerAtmosphere(bitmap: Bitmap?, modifier: Modifier = Modifier) {
+    Box(modifier.background(OndaviColor.ink)) {
+        OndaviArtworkWash(bitmap, Modifier.matchParentSize())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Crossfade(
+                bitmap, Modifier.matchParentSize().blur(OndaviMotion.playerBackdropBlur),
+                animationSpec = OndaviMotion.artwork(), label = "Player background"
+            ) { cover ->
+                if (cover != null) {
+                    Image(
+                        cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        alpha = OndaviColor.playerBackdropOpacity
+                    )
+                }
+            }
+        }
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to OndaviColor.playerArtworkTopScrim,
+            0.46f to OndaviColor.playerArtworkMiddleScrim,
+            1f to OndaviColor.playerArtworkEndScrim
+        )))
     }
 }
 
