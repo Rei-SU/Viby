@@ -1,8 +1,11 @@
 package space.ondavi.android
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,12 +29,43 @@ internal fun createMusicSource(): MusicSource? = OnDeviceMusicSource
 private object OnDeviceMusicSource : MusicSource {
     private val videoId = Regex("[a-zA-Z0-9_-]{11}")
     private val requests = Mutex()
+    private var retryAt = 0L
+    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val catalog = YouTubeMusicCatalog(http)
 
     init {
-        NewPipe.init(ExtractorDownloader())
+        NewPipe.init(ExtractorDownloader(http))
     }
 
-    override suspend fun search(query: String): List<Song> = extract {
+    override suspend fun search(query: String, kind: CatalogKind): List<CatalogEntry> = withContext(Dispatchers.Default) {
+        if (kind != CatalogKind.Song) return@withContext catalog.search(query, kind)
+        val results = try {
+            catalog.search(query, kind)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
+        results.ifEmpty { searchSongs(query) }
+    }
+
+    override suspend fun browse(entry: CatalogEntry): CatalogPage = withContext(Dispatchers.Default) {
+        catalog.browse(entry)
+    }
+
+    override suspend fun trackDetails(song: Song): TrackDetails = withContext(Dispatchers.Default) {
+        catalog.trackDetails(song)
+    }
+
+    override suspend fun radio(songId: String): List<Song> = withContext(Dispatchers.Default) {
+        catalog.radio(songId)
+    }
+
+    override suspend fun discovery(): DiscoveryHome = withContext(Dispatchers.Default) {
+        catalog.discovery()
+    }
+
+    private suspend fun searchSongs(query: String): List<CatalogEntry> = extract {
         val handler = YouTube.searchQHFactory.fromQuery(query, listOf(MUSIC_SONGS), "")
         SearchInfo.getInfo(YouTube, handler).relatedItems
             .filterIsInstance<StreamInfoItem>()
@@ -40,9 +74,9 @@ private object OnDeviceMusicSource : MusicSource {
                 if (!videoId.matches(id)) return@mapNotNull null
                 val artwork = item.thumbnails.maxByOrNull { it.width }?.url?.toUri()
                     ?.takeIf { it.scheme == "https" }
-                Song(id, item.name, item.uploaderName.orEmpty(), artwork)
+                CatalogEntry(id, CatalogKind.Song, item.name, item.uploaderName.orEmpty(), artwork)
             }
-            .distinctBy(Song::id)
+            .distinctBy(CatalogEntry::id)
     }
 
     override suspend fun resolve(id: String, quality: AudioQuality): Uri = extract {
@@ -68,21 +102,21 @@ private object OnDeviceMusicSource : MusicSource {
     }
 
     private suspend fun <T> extract(block: () -> T): T = requests.withLock {
-        withContext(Dispatchers.IO) {
+        if (SystemClock.elapsedRealtime() < retryAt) throw limited()
+        runInterruptible(Dispatchers.IO) {
             try {
                 block()
             } catch (_: ReCaptchaException) {
-                throw MusicSourceException("YouTube Music is limiting requests. Try again later.")
+                retryAt = SystemClock.elapsedRealtime() + 60_000
+                throw limited()
             }
         }
     }
+
+    private fun limited() = MusicSourceException("YouTube Music is limiting requests. Try again in a minute.")
 }
 
-private class ExtractorDownloader : Downloader() {
-    private val client = OkHttpClient.Builder()
-        .callTimeout(15, TimeUnit.SECONDS)
-        .build()
-
+private class ExtractorDownloader(private val client: OkHttpClient) : Downloader() {
     override fun execute(request: Request): Response {
         val builder = okhttp3.Request.Builder()
             .url(request.url())
@@ -98,7 +132,7 @@ private class ExtractorDownloader : Downloader() {
                 response.code,
                 response.message,
                 response.headers.toMultimap(),
-                response.body?.string(),
+                response.body.string(),
                 response.request.url.toString()
             )
         }

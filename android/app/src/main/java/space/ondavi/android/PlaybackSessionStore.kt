@@ -1,6 +1,7 @@
 package space.ondavi.android
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.core.content.edit
@@ -10,15 +11,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 @OptIn(UnstableApi::class)
-internal class PlaybackSessionStore(context: Context, private val player: ExoPlayer) : Player.Listener {
-    private val preferences = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+internal class PlaybackSessionStore(private val context: Context, private val player: ExoPlayer) : Player.Listener {
+    private var preferences: SharedPreferences? = null
     private val handler = Handler(player.applicationLooper)
-    private var lastSaved = preferences.getString("session", null)
+    private var lastSaved: String? = null
     private val checkpoint = Runnable { saveAndSchedule() }
 
-    init {
+    fun openProfile(account: UUID?) {
+        check(preferences == null)
+        val name = account?.let { "playback-$it" } ?: "playback"
+        val profile = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        preferences = profile
+        lastSaved = profile.getString("session", null)
         restore()
         player.addListener(this)
     }
@@ -39,7 +46,15 @@ internal class PlaybackSessionStore(context: Context, private val player: ExoPla
                         artist = item.optionalString("artist"),
                         artwork = item.optionalString("artwork")?.toUri()?.takeIf { it.scheme == "https" },
                         mimeType = item.optionalString("mimeType"),
-                        id = id
+                        id = id,
+                        trackMetadata = item.optJSONObject("metadata").trackMetadata(),
+                        artistQueue = item.optJSONObject("artistQueue")?.let { tail ->
+                            val id = tail.optionalString("id")
+                            val artist = tail.optionalString("artist")
+                            val name = tail.optionalString("name")
+                            if (id != null && artist != null && name != null) ArtistQueue(id, CatalogLink(artist, name))
+                            else null
+                        }
                     )
                 )
             }
@@ -93,6 +108,11 @@ internal class PlaybackSessionStore(context: Context, private val player: ExoPla
                 put("artist", metadata.artist?.toString())
                 put("artwork", metadata.artworkUri?.toString())
                 put("mimeType", source.mimeType)
+                put("metadata", item.librarySong()?.metadata?.json())
+                item.artistQueue()?.let { tail ->
+                    put("artistQueue", JSONObject().put("id", tail.id).put("artist", tail.artist.id)
+                        .put("name", tail.artist.title))
+                }
             })
         }
         val session = JSONObject().apply {
@@ -107,13 +127,24 @@ internal class PlaybackSessionStore(context: Context, private val player: ExoPla
         }.toString()
         if (session == lastSaved) return
         lastSaved = session
-        preferences.edit { putString("session", session) }
+        preferences?.edit { putString("session", session) }
     }
 
     fun close() {
         player.removeListener(this)
         handler.removeCallbacks(checkpoint)
-        save()
+        if (preferences != null) save()
+        preferences = null
+        lastSaved = null
+    }
+
+    fun clearPlayer() {
+        check(preferences == null)
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
+        player.shuffleModeEnabled = false
+        player.repeatMode = Player.REPEAT_MODE_OFF
     }
 }
 
