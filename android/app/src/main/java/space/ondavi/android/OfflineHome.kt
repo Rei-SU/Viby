@@ -2,28 +2,21 @@ package space.ondavi.android
 
 import android.text.format.Formatter
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 
@@ -57,26 +50,29 @@ internal fun OfflineHome(
     val standalone = remember(available) {
         available.filter { (group, _) -> group.kind == DownloadKind.Song }.flatMap { it.second }.distinctBy(Song::id)
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    val side = Modifier.padding(horizontal = OndaviSpace.screen)
+    LazyColumn(modifier, contentPadding = PaddingValues(vertical = OndaviSpace.medium),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.screen)
     ) {
         item("offline-heading") {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Offline Home", style = MaterialTheme.typography.headlineMedium)
-                    Text(if (network.forcedOffline) "Offline mode is on" else "No internet connection")
-                    if (songs.isNotEmpty()) {
-                        Text("${count(songs.size, "downloaded song")} · ${Formatter.formatShortFileSize(context, state.bytes)} used",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (songs.isNotEmpty()) Button(enabled = playerReady, onClick = { onPlay(songs, 0) }) {
-                            Text("Play downloads")
-                        }
-                        OutlinedButton(onClick = onManage) { Text("Manage downloads") }
-                        if (network.forcedOffline) OutlinedButton(onClick = onGoOnline) { Text("Go online") }
-                    }
+            Column(side, verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                Text("Offline Home", Modifier.semantics { heading() }, style = OndaviType.screen)
+                Text(if (network.forcedOffline) "Offline mode is on" else "No internet connection",
+                    color = OndaviColor.muted, style = OndaviType.body)
+                if (songs.isNotEmpty()) {
+                    Text("${count(songs.size, "downloaded song")} · ${Formatter.formatShortFileSize(context, state.bytes)} used",
+                        color = OndaviColor.muted, style = OndaviType.secondary)
+                    OndaviAction("Play downloads", { onPlay(songs, 0) }, enabled = playerReady)
                 }
+            }
+        }
+        if (recent.isNotEmpty()) item("offline-recent") {
+            SongArtworkShelf("Continue listening", recent, liked, loader, actions, onPlay = { onPlay(recent, it) })
+        }
+        item("offline-actions") {
+            FlowRow(side, horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                OndaviAction("Manage downloads", onManage, primary = false)
+                if (network.forcedOffline) OndaviAction("Go online", onGoOnline, primary = false)
             }
         }
         if (songs.isEmpty()) item("offline-empty") {
@@ -85,37 +81,33 @@ internal fun OfflineHome(
                 !state.ready -> "Loading downloads…"
                 else -> "Nothing downloaded yet. Save music while online to listen here."
             }
-            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (recent.isNotEmpty()) item("offline-recent") {
-            Text("Continue listening", style = MaterialTheme.typography.titleLarge)
-        }
-        items(recent, key = { "recent-${it.id}" }) { song ->
-            SongRow(song, song.id in liked, loader, actions, { onPlay(recent, recent.indexOf(song)) })
+            Column(side, verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)) {
+                Text(message, color = OndaviColor.muted, style = OndaviType.body)
+                if (!state.unavailable && !state.ready) OndaviSkeleton("Loading downloads", rows = 2)
+            }
         }
         for (kind in listOf(DownloadKind.Album, DownloadKind.Playlist)) {
             val groups = available.filter { (group, _) ->
                 group.kind == kind || (kind == DownloadKind.Playlist && group.kind == DownloadKind.LocalPlaylist)
             }
             if (groups.isEmpty()) continue
-            item("heading-${kind.name}") {
-                Text(if (kind == DownloadKind.Album) "Albums" else "Playlists", style = MaterialTheme.typography.titleLarge)
-            }
-            items(groups, key = { it.first.id }) { (group, tracks) ->
-                ListItem(
-                    modifier = Modifier.clickable { onOpenGroup(group.id) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Artwork(group.artwork, loader, Modifier.size(48.dp)) },
-                    headlineContent = { Text(group.title) },
-                    supportingContent = { Text(count(tracks.size, "downloaded song")) }
-                )
+            item("offline-${kind.name}") {
+                Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                    BrowseSectionTitle(if (kind == DownloadKind.Album) "Albums" else "Playlists", side)
+                    LibraryArtworkRail {
+                        items(groups, key = { it.first.id }) { (group, tracks) ->
+                            LibraryArtworkCard(group.title, count(tracks.size, "downloaded song"), group.artwork, loader,
+                                onOpen = { onOpenGroup(group.id) })
+                        }
+                    }
+                }
             }
         }
         if (standalone.isNotEmpty()) item("offline-songs") {
-            Text("Songs", style = MaterialTheme.typography.titleLarge)
+            BrowseSectionTitle("Songs", side)
         }
-        items(standalone, key = { "song-${it.id}" }) { song ->
-            SongRow(song, song.id in liked, loader, actions, { onPlay(standalone, standalone.indexOf(song)) })
+        itemsIndexed(standalone, key = { _, song -> "song-${song.id}" }) { index, song ->
+            SongRow(song, song.id in liked, loader, actions, { onPlay(standalone, index) })
         }
     }
 }

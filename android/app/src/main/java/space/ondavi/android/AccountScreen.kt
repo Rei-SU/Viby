@@ -5,17 +5,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jan.supabase.auth.exception.AuthRestException
 import kotlinx.coroutines.CancellationException
@@ -102,22 +96,28 @@ internal fun AccountScreen(account: AccountCoordinator, offline: Boolean, onBack
     }
 
     Column(modifier.verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OndaviBackButton(onBack, Modifier.padding(horizontal = 10.dp))
-            Text("Account", style = MaterialTheme.typography.headlineSmall)
-        }
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        UtilityHeader("Account", onBack, Modifier.padding(horizontal = OndaviSpace.medium))
+        Column(
+            Modifier.fillMaxWidth().padding(start = OndaviSpace.screen, end = OndaviSpace.screen, bottom = OndaviSpace.screen),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+        ) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (offline && status !is AndroidAccountStatus.SignedIn) UtilityNotice("Connect to manage your account.")
+            error?.let { UtilityNotice(it, error = true) }
             when (val current = status) {
-                AndroidAccountStatus.Starting -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                AndroidAccountStatus.Starting -> OndaviSkeleton("Opening account", rows = 2)
                 AndroidAccountStatus.SignedOut -> {
-                    Text("Sign in to keep your library in sync with Ondavi on another device.")
-                    OutlinedTextField(
-                        email, { email = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                        label = { Text("Email") }, singleLine = true,
+                    Text(
+                        "Sign in to keep your library in sync with Ondavi on another device.",
+                        style = OndaviType.body, color = OndaviColor.muted
+                    )
+                    UtilityField(
+                        email, { email = it }, "Email", enabled = !busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                     )
                     if (form.needsPassword) AccountPasswordField(password, { password = it }, !busy)
-                    Button(
+                    OndaviAction(
+                        form.action,
                         enabled = !busy && !offline && email.isNotBlank() &&
                             (!form.needsPassword || password.isNotEmpty()),
                         onClick = {
@@ -130,16 +130,19 @@ internal fun AccountScreen(account: AccountCoordinator, offline: Boolean, onBack
                                 }
                             }
                         }
-                    ) { Text(form.action) }
+                    )
                     if (form == AccountForm.SignIn) {
-                        TextButton(enabled = !busy, onClick = { form = AccountForm.SignUp; error = null }) {
-                            Text("Create account")
-                        }
-                        TextButton(enabled = !busy, onClick = { form = AccountForm.EmailCode; error = null }) {
-                            Text("Use an email code")
-                        }
-                        TextButton(enabled = !busy, onClick = { form = AccountForm.ResetPassword; error = null }) {
-                            Text("Forgot password?")
+                        GlassDivider()
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                            TextButton(enabled = !busy, onClick = { form = AccountForm.SignUp; error = null }) {
+                                Text("Create account")
+                            }
+                            TextButton(enabled = !busy, onClick = { form = AccountForm.EmailCode; error = null }) {
+                                Text("Use an email code")
+                            }
+                            TextButton(enabled = !busy, onClick = { form = AccountForm.ResetPassword; error = null }) {
+                                Text("Forgot password?")
+                            }
                         }
                     } else {
                         TextButton(enabled = !busy, onClick = { form = AccountForm.SignIn; error = null }) {
@@ -148,50 +151,55 @@ internal fun AccountScreen(account: AccountCoordinator, offline: Boolean, onBack
                     }
                 }
                 is AndroidAccountStatus.WaitingForCode -> {
-                    Text("Enter the code sent to ${current.email}.")
-                    OutlinedTextField(
-                        code, { text -> code = text.filter { it in '0'..'9' }.take(10) }, Modifier.fillMaxWidth(),
-                        enabled = !busy, label = { Text("Email code") }, singleLine = true,
+                    Text("Enter the code sent to ${current.email}.", style = OndaviType.body, color = OndaviColor.muted)
+                    UtilityField(
+                        code, { text -> code = text.filter { it in '0'..'9' }.take(10) }, "Email code",
+                        enabled = !busy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
-                    Button(enabled = code.length >= 6 && !busy && !offline, onClick = { submit { account.auth.verify(code) } }) {
-                        Text("Verify code")
+                    OndaviAction("Verify code", { submit { account.auth.verify(code) } }, enabled = code.length >= 6 && !busy && !offline)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                        TextButton(enabled = !busy && !offline, onClick = { submit { account.auth.resend() } }) {
+                            Text("Resend code")
+                        }
+                        TextButton(enabled = !busy, onClick = ::signOut) { Text("Use a different email") }
                     }
-                    TextButton(enabled = !busy && !offline, onClick = { submit { account.auth.resend() } }) {
-                        Text("Resend code")
-                    }
-                    TextButton(enabled = !busy, onClick = ::signOut) { Text("Use a different email") }
                 }
                 is AndroidAccountStatus.Recovering -> {
-                    Text("Choose a new password for ${current.email}.")
+                    Text("Choose a new password for ${current.email}.", style = OndaviType.body, color = OndaviColor.muted)
                     AccountPasswordField(password, { password = it }, !busy, label = "New password")
-                    Button(
+                    OndaviAction(
+                        "Set password",
                         enabled = password.isNotEmpty() && !busy && !offline,
                         onClick = { submit { account.auth.updatePassword(password) } }
-                    ) { Text("Set password") }
+                    )
                     TextButton(enabled = !busy, onClick = ::signOut) { Text("Cancel recovery") }
                 }
                 is AndroidAccountStatus.SignedIn -> {
-                    Text(current.email.ifBlank { "Your Ondavi account" }, style = MaterialTheme.typography.titleLarge)
+                    BrowseSectionTitle(current.email.ifBlank { "Your Ondavi account" })
                     when {
                         profile == AccountProfile.Unavailable -> AccountProfileRetry(account::retryProfile)
                         (profile as? AccountProfile.Ready)?.id != current.userId ->
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            OndaviSkeleton("Opening your library", rows = 2)
                         else -> {
                             AccountSyncDetails(
                                 sync.takeIf { it.account == current.userId }, !busy && !offline, account::requestSync
                             ) { submit { account.clearConflicts() } }
-                            TextButton(enabled = !busy, onClick = {
-                                val active = account.readyProfile()?.takeIf { it.id == current.userId }
-                                    ?: return@TextButton
-                                exportingAccount = current.userId.toString()
-                                exportingGeneration = active.generation
-                                exportFile.launch("ondavi-library.json")
-                            }) { Text("Export library") }
-                            if (exported) Text("Library exported.")
+                            UtilityPanel {
+                                OndaviAction("Export library", enabled = !busy, primary = false, onClick = {
+                                    val active = account.readyProfile()?.takeIf { it.id == current.userId }
+                                    if (active != null) {
+                                        exportingAccount = current.userId.toString()
+                                        exportingGeneration = active.generation
+                                        exportFile.launch("ondavi-library.json")
+                                    }
+                                })
+                                if (exported) UtilityNotice("Library exported.")
+                            }
+                            GlassDivider()
                             TextButton(enabled = !busy && !offline, onClick = {
                                 deleteProfile = account.readyProfile()?.takeIf { it.id == current.userId }
-                            }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
+                            }) { Text("Delete account", color = OndaviColor.danger) }
                         }
                     }
                     TextButton(enabled = !busy, onClick = ::signOut) { Text("Sign out") }
@@ -200,38 +208,35 @@ internal fun AccountScreen(account: AccountCoordinator, offline: Boolean, onBack
             if (profile == AccountProfile.Unavailable && status == AndroidAccountStatus.SignedOut) {
                 AccountProfileRetry(account::retryProfile)
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (offline && status !is AndroidAccountStatus.SignedIn) Text("Connect to manage your account.")
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
     deleteProfile?.takeIf { it == profile }?.let { expected ->
-        AlertDialog(
-            onDismissRequest = { deleteProfile = null },
-            title = { Text("Delete account?") },
-            text = { Text("This permanently deletes your Ondavi account and its synced library.") },
-            confirmButton = {
-                TextButton(
-                    enabled = !busy && !offline,
-                    onClick = {
-                        deleteProfile = null
-                        if (account.readyProfile() == expected) {
-                            submit("Couldn’t complete account deletion. Try again.") {
-                                withContext(NonCancellable) { account.deleteCurrentAccount() }
-                            }
-                        }
+        OndaviActionDialog(
+            title = "Delete account?",
+            onDismiss = { deleteProfile = null },
+            confirmLabel = "Delete account",
+            enabled = !busy && !offline,
+            destructive = true,
+            onConfirm = {
+                deleteProfile = null
+                if (account.readyProfile() == expected) {
+                    submit("Couldn’t complete account deletion. Try again.") {
+                        withContext(NonCancellable) { account.deleteCurrentAccount() }
                     }
-                ) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { deleteProfile = null }) { Text("Cancel") } }
-        )
+                }
+            }
+        ) {
+            Text("This permanently deletes your Ondavi account and its synced library.", style = OndaviType.body)
+        }
     }
 }
 
 @Composable
 private fun AccountProfileRetry(onRetry: () -> Unit) {
-    Text("Couldn’t open your library.", color = MaterialTheme.colorScheme.error)
-    TextButton(onClick = onRetry) { Text("Retry") }
+    UtilityPanel {
+        UtilityNotice("Couldn’t open your library.", error = true)
+        OndaviAction("Retry", onRetry, primary = false)
+    }
 }
 
 @Composable
@@ -239,35 +244,46 @@ private fun AccountSyncDetails(
     sync: AccountSyncStatus?, enabled: Boolean, onSync: () -> Unit, onClear: () -> Unit
 ) {
     val context = LocalContext.current
-    Text(when (sync?.phase) {
-        AccountSyncPhase.Offline -> "Offline. Changes will sync when you reconnect."
-        AccountSyncPhase.Syncing -> "Syncing library…"
-        AccountSyncPhase.Failed -> "Couldn’t sync the library. Your changes are saved on this device."
-        else -> "Library sync is ready."
-    })
-    sync?.lastSyncedAt?.let {
-        val date = Date(it)
-        val day = DateFormat.getMediumDateFormat(context).format(date)
-        val time = DateFormat.getTimeFormat(context).format(date)
-        Text("Last synced $day at $time")
-    }
-    if (sync != null && sync.pending > 0) Text("${count(sync.pending, "change")} waiting to sync")
-    Button(enabled = enabled && sync?.phase != AccountSyncPhase.Syncing, onClick = onSync) { Text("Sync now") }
-    if (sync != null && sync.conflicts.isNotEmpty()) {
-        Text("Replaced changes", style = MaterialTheme.typography.titleMedium)
-        sync.conflicts.take(10).forEach { conflict ->
-            Text("${conflict.kind.wireName.replace('_', ' ')} · ${conflict.recordId}")
+    UtilityPanel {
+        BrowseSectionTitle("Library sync")
+        when (sync?.phase) {
+            AccountSyncPhase.Offline -> UtilityNotice("Offline. Changes will sync when you reconnect.")
+            AccountSyncPhase.Syncing -> {
+                Text("Syncing library…", style = OndaviType.body)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            AccountSyncPhase.Failed -> UtilityNotice(
+                "Couldn’t sync the library. Your changes are saved on this device.", error = true
+            )
+            else -> Text("Library sync is ready.", style = OndaviType.body)
         }
-        if (sync.conflicts.size > 10) Text("${sync.conflicts.size - 10} more")
-        TextButton(onClick = onClear) { Text("Clear replaced changes") }
+        sync?.lastSyncedAt?.let {
+            val date = Date(it)
+            val day = DateFormat.getMediumDateFormat(context).format(date)
+            val time = DateFormat.getTimeFormat(context).format(date)
+            Text("Last synced $day at $time", style = OndaviType.secondary, color = OndaviColor.muted)
+        }
+        if (sync != null && sync.pending > 0) {
+            Text("${count(sync.pending, "change")} waiting to sync", style = OndaviType.body)
+        }
+        OndaviAction("Sync now", onSync, enabled = enabled && sync?.phase != AccountSyncPhase.Syncing)
+    }
+    if (sync != null && sync.conflicts.isNotEmpty()) {
+        UtilityPanel {
+            BrowseSectionTitle("Replaced changes")
+            sync.conflicts.take(10).forEach { conflict ->
+                Text("${conflict.kind.wireName.replace('_', ' ')} · ${conflict.recordId}", style = OndaviType.secondary)
+            }
+            if (sync.conflicts.size > 10) Text("${sync.conflicts.size - 10} more", color = OndaviColor.muted)
+            TextButton(onClick = onClear) { Text("Clear replaced changes") }
+        }
     }
 }
 
 @Composable
 private fun AccountPasswordField(value: String, update: (String) -> Unit, enabled: Boolean, label: String = "Password") {
-    OutlinedTextField(
-        value, update, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+    UtilityField(
+        value, update, label, enabled = enabled, visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
     )
 }

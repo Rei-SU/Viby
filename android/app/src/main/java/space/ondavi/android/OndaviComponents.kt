@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,6 +31,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -54,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,12 +79,18 @@ internal fun OndaviAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = true,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    destructive: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
     val target = modifier.touchTarget().ondaviPress(interaction)
     if (primary) {
-        Button(onClick, target, enabled, shape = OndaviShape.control, interactionSource = interaction) {
+        Button(
+            onClick, target, enabled, shape = OndaviShape.control, interactionSource = interaction,
+            colors = if (destructive) androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = OndaviColor.danger, contentColor = OndaviColor.ink
+            ) else androidx.compose.material3.ButtonDefaults.buttonColors()
+        ) {
             Text(label, style = OndaviType.action)
         }
     } else {
@@ -139,10 +149,11 @@ internal fun OndaviGlass(
 @Composable
 internal fun OndaviCover(
     artwork: Bitmap?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = OndaviShape.artwork
 ) {
     Crossfade(
-        artwork, modifier.clip(OndaviShape.artwork).background(OndaviColor.elevated),
+        artwork, modifier.clip(shape).background(OndaviColor.elevated),
         animationSpec = OndaviMotion.artwork(), label = "Cover artwork"
     ) { cover ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -324,6 +335,7 @@ internal fun OndaviPlaybackBar(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     artwork: Bitmap? = null,
+    openLabel: String? = null,
     controls: @Composable RowScope.() -> Unit
 ) {
     OndaviGlass(modifier.fillMaxWidth(), artwork) {
@@ -331,7 +343,18 @@ internal fun OndaviPlaybackBar(
             Modifier.fillMaxWidth().padding(end = OndaviSpace.small),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OndaviMediaRow(title, subtitle, onOpen, Modifier.weight(1f), artwork = { OndaviCover(artwork) })
+            val interaction = remember { MutableInteractionSource() }
+            Row(
+                Modifier.weight(1f).heightIn(min = OndaviSpace.play).ondaviPress(interaction)
+                    .clickable(interaction, LocalIndication.current, onClickLabel = openLabel,
+                        role = Role.Button, onClick = onOpen)
+                    .padding(OndaviSpace.small),
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OndaviCover(artwork, Modifier.size(OndaviSpace.touch))
+                OndaviMediaText(title, subtitle, Modifier.weight(1f))
+            }
             controls()
         }
     }
@@ -371,6 +394,34 @@ internal fun OndaviModal(
         Box(bounds.safeDrawingPadding().clip(OndaviShape.sheet).background(OndaviColor.raised)
             .semantics { paneTitle = title }) {
             content()
+        }
+    }
+}
+
+@Composable
+internal fun OndaviActionDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    OndaviModal(title, onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(OndaviSpace.screen),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+        ) {
+            Text(title, style = OndaviType.section)
+            content()
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small, Alignment.End)
+            ) {
+                OndaviAction("Cancel", onDismiss, primary = false)
+                OndaviAction(confirmLabel, onConfirm, enabled = enabled, destructive = destructive)
+            }
         }
     }
 }

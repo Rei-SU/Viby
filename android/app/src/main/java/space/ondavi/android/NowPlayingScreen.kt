@@ -3,49 +3,35 @@ package space.ondavi.android
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,13 +44,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -72,13 +53,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -161,44 +140,27 @@ internal fun MiniPlayer(
     onOpen: () -> Unit
 ) {
     val current = playback.current ?: return
-    GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        ArtworkAtmosphere(current.mediaMetadata.artworkUri, artworkLoader, Modifier.matchParentSize(), 0.24f)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f).clickable(onClickLabel = "Open Now Playing", onClick = onOpen)
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Artwork(current.mediaMetadata.artworkUri, artworkLoader, Modifier.size(44.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(current.title(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val detail = when {
-                        playback.error != null -> "Playback failed"
-                        playback.state == Player.STATE_BUFFERING -> "Buffering…"
-                        else -> current.mediaMetadata.artist?.toString().orEmpty()
-                    }
-                    if (detail.isNotBlank()) {
-                        Text(
-                            detail, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Icon(
-                    ExpandIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            PlayPause(player, playback, compact = true)
-            MediaButton(NextIcon, "Next", playback.canSkip) { player.skipNext() }
-        }
+    val cover by rememberArtwork(current.mediaMetadata.artworkUri, artworkLoader)
+    val detail = when {
+        playback.error != null -> "Playback failed"
+        playback.state == Player.STATE_BUFFERING -> "Buffering…"
+        else -> current.mediaMetadata.artist?.toString().orEmpty()
+    }
+    OndaviPlaybackBar(
+        current.title(), detail, onOpen,
+        Modifier.padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.half),
+        artwork = cover, openLabel = "Open Now Playing"
+    ) {
+        OndaviIconButton(
+            if (playback.showPause) PauseIcon else PlayIcon,
+            if (playback.showPause) "Pause" else "Play",
+            { player.togglePlayback(playback) }
+        )
+        OndaviIconButton(NextIcon, "Next", { player.skipNext() }, enabled = playback.canSkip)
     }
 }
+
+private enum class PlayerPage(val title: String) { Main("Now Playing"), Lyrics("Lyrics"), Queue("Queue") }
 
 @Composable
 @OptIn(UnstableApi::class)
@@ -208,9 +170,91 @@ internal fun NowPlayingScreen(
     artworkLoader: BitmapLoader,
     favorites: Set<String>,
     libraryActions: LibraryActions?,
+    onOpenDevices: (() -> Unit)?,
     onClose: () -> Unit
 ) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var destination by rememberSaveable { mutableStateOf(PlayerPage.Main) }
+    val current = playback.current
+    val currentSong = remember(current) { current?.librarySong() }
+    val page = if (destination == PlayerPage.Lyrics && currentSong == null) PlayerPage.Main else destination
+    val cover by rememberArtwork(current?.mediaMetadata?.artworkUri, artworkLoader)
+    val context = LocalContext.current
+    val lyrics = remember(context.applicationContext) { LyricsRepository.get(context) }
+    fun goBack() {
+        if (page == PlayerPage.Main) onClose() else destination = PlayerPage.Main
+    }
+
+    BackHandler { goBack() }
+    Box(Modifier.fillMaxSize()) {
+        OndaviArtworkWash(cover, Modifier.matchParentSize())
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = OndaviSpace.medium),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+                ) {
+                    OndaviIconButton(CollapseIcon, "Back", ::goBack)
+                    Text(
+                        page.title, Modifier.weight(1f).semantics { heading() },
+                        style = OndaviType.section
+                    )
+                    if (onOpenDevices != null && page == PlayerPage.Main) {
+                        OndaviIconButton(DeviceIcon, "Devices", onOpenDevices)
+                    }
+                }
+            },
+            bottomBar = {
+                if (page == PlayerPage.Main) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                            .padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+                        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small, Alignment.CenterHorizontally)
+                    ) {
+                        if (currentSong != null) {
+                            OndaviAction("Lyrics", { destination = PlayerPage.Lyrics }, primary = false)
+                        }
+                        OndaviAction("Queue", { destination = PlayerPage.Queue }, primary = false)
+                    }
+                } else if (page == PlayerPage.Lyrics) {
+                    Column(Modifier.navigationBarsPadding()) {
+                        MiniPlayer(player, playback, artworkLoader) { destination = PlayerPage.Main }
+                    }
+                }
+            }
+        ) { padding ->
+            val body = Modifier.fillMaxSize().padding(padding)
+            when (page) {
+                PlayerPage.Lyrics -> if (currentSong != null) {
+                    LyricsScreen(currentSong, player, playback, lyrics, body)
+                }
+                PlayerPage.Queue -> PlayerQueue(player, playback, artworkLoader, libraryActions, body)
+                PlayerPage.Main -> LazyColumn(
+                    body, contentPadding = PaddingValues(
+                        start = OndaviSpace.screen, end = OndaviSpace.screen,
+                        top = OndaviSpace.small, bottom = OndaviSpace.medium
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+                ) {
+                    if (current != null) {
+                        item("playing") { PlayerDetails(player, playback, current, cover, favorites, libraryActions) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(UnstableApi::class)
+private fun PlayerQueue(
+    player: MediaController,
+    playback: PlaybackView,
+    artworkLoader: BitmapLoader,
+    libraryActions: LibraryActions?,
+    modifier: Modifier
+) {
     val list = rememberLazyListState()
     val move: (String, String) -> Unit = { from, to ->
         player.sendCustomCommand(MOVE_QUEUE_ITEM, Bundle().apply {
@@ -220,61 +264,28 @@ internal fun NowPlayingScreen(
     }
     val reorder = rememberQueueReorder(list, move)
     val current = playback.current
-    val currentSong = remember(current) { current?.librarySong() }
-    val lyricsVisible = showLyrics && currentSong != null
-    BackHandler(enabled = lyricsVisible) { showLyrics = false }
-    Scaffold(containerColor = Color.Transparent, topBar = {
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(WindowInsets.statusBars.asPaddingValues())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Column(modifier) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
         ) {
-            OndaviBackButton(onBack = { if (lyricsVisible) showLyrics = false else onClose() })
-            Text(
-                if (lyricsVisible) "Lyrics" else "Now Playing",
-                style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp)
-            )
-            if (!lyricsVisible && currentSong != null) TextButton(onClick = { showLyrics = true }) { Text("Lyrics") }
-        }
-    }, bottomBar = {
-        if (lyricsVisible) Column(Modifier.navigationBarsPadding()) {
-            MiniPlayer(player, playback, artworkLoader) { showLyrics = false }
-        }
-    }) { padding ->
-        val context = LocalContext.current
-        if (lyricsVisible && currentSong != null) {
-            LyricsScreen(player = player, playback = playback, song = currentSong,
-                repository = remember(context.applicationContext) { LyricsRepository.get(context) },
-                modifier = Modifier.fillMaxSize().padding(padding)
-            )
-            return@Scaffold
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(padding), state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (current != null) {
-                item("playing") { PlayerDetails(player, playback, current, artworkLoader, favorites, libraryActions) }
+            if (current != null && playback.queue.lastOrNull()?.item?.mediaId != current.mediaId) {
+                OndaviAction("Clear upcoming", { player.sendCustomCommand(CLEAR_UPCOMING, Bundle.EMPTY) }, primary = false)
             }
-            item("queue-title") {
-                GlassDivider(Modifier.padding(horizontal = 20.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Queue", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    if (current != null && playback.queue.lastOrNull()?.item?.mediaId != current.mediaId) {
-                        TextButton(onClick = { player.sendCustomCommand(CLEAR_UPCOMING, Bundle.EMPTY) }) {
-                            Text("Clear upcoming")
-                        }
-                    }
-                    if (playback.queue.isNotEmpty()) TextButton(onClick = {
-                        player.pause()
-                        player.clearMediaItems()
-                    }) { Text("Clear queue") }
+            if (playback.queue.isNotEmpty()) {
+                OndaviAction("Clear queue", {
+                    player.pause()
+                    player.clearMediaItems()
+                }, primary = false)
+            }
+        }
+        if (playback.queue.isEmpty()) {
+            OndaviMessage("Queue is empty.", "", QueueIcon)
+        } else {
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = OndaviSpace.medium)) {
+                itemsIndexed(playback.queue, key = { _, row -> QUEUE_ROW_PREFIX + row.item.mediaId }) { position, row ->
+                    QueueItem(player, playback, position, row, artworkLoader, libraryActions, reorder, move)
                 }
-                if (playback.queue.isEmpty()) Text("Queue is empty.", Modifier.padding(horizontal = 20.dp))
-            }
-            itemsIndexed(playback.queue, key = { _, row -> QUEUE_ROW_PREFIX + row.item.mediaId }) { position, row ->
-                QueueItem(player, playback, position, row, libraryActions, reorder, move)
             }
         }
     }
@@ -286,37 +297,33 @@ private fun PlayerDetails(
     player: MediaController,
     playback: PlaybackView,
     current: MediaItem,
-    artworkLoader: BitmapLoader,
+    cover: Bitmap?,
     favorites: Set<String>,
     libraryActions: LibraryActions?
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
     ) {
-        GlassPanel(Modifier.fillMaxWidth()) {
-            ArtworkAtmosphere(current.mediaMetadata.artworkUri, artworkLoader, Modifier.matchParentSize())
-            Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
-                Artwork(
-                    current.mediaMetadata.artworkUri, artworkLoader,
-                    Modifier.widthIn(max = 328.dp).fillMaxWidth().aspectRatio(1f),
-                    RoundedCornerShape(16.dp)
-                )
-            }
-        }
+        OndaviCover(cover, Modifier.widthIn(max = OndaviSpace.playerCoverMax).fillMaxWidth().aspectRatio(1f),
+            shape = OndaviShape.card)
         val song = remember(current) { current.librarySong() }
         val open = libraryActions?.openCatalog
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)) {
                 val openTrack = libraryActions?.openTrackTarget
                 Text(
-                    current.title(), style = MaterialTheme.typography.headlineSmall,
+                    current.title(), style = OndaviType.trackTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = if (song != null && !song.isLocal && openTrack != null) {
-                        Modifier.clickable(onClickLabel = "Open release for ${song.title}") { openTrack(song) }
+                        Modifier.heightIn(min = OndaviSpace.touch)
+                            .clickable(onClickLabel = "Open release for ${song.title}") { openTrack(song) }
                     } else Modifier
                 )
                 if (song != null) ArtistCredits(song.artist, song.metadata.artists, open)
+                else current.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)?.let {
+                    Text(it, style = OndaviType.trackArtist, color = OndaviColor.muted)
+                }
             }
             if (song != null && libraryActions != null) {
                 FavoriteButton(song.id in favorites) { libraryActions.toggleFavorite(song) }
@@ -330,53 +337,44 @@ private fun PlayerDetails(
                 }
             }
         }
-        PlayerProgress(player, playback, current.mediaId)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(27.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MediaButton(PreviousIcon, "Previous", true) {
-                player.seekToPrevious()
-                if (player.playWhenReady && player.playbackState == Player.STATE_IDLE) player.prepare()
+        OndaviGlass(Modifier.fillMaxWidth(), artwork = cover) {
+            Column(Modifier.fillMaxWidth().padding(OndaviSpace.medium),
+                verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                PlayerProgress(player, playback, current.mediaId)
+                OndaviTransport(
+                    if (playback.showPause) PauseIcon else PlayIcon,
+                    if (playback.showPause) "Pause" else "Play",
+                    { player.togglePlayback(playback) },
+                    {
+                        player.seekToPrevious()
+                        if (player.playWhenReady && player.playbackState == Player.STATE_IDLE) player.prepare()
+                    },
+                    { player.skipNext() }, PreviousIcon, NextIcon, playback.canSkip
+                )
             }
-            PlayPause(player, playback)
-            MediaButton(NextIcon, "Next", playback.canSkip) { player.skipNext() }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlayerModeButton(playback.shuffle, onClick = { player.shuffleModeEnabled = !playback.shuffle }) {
-                Text(if (playback.shuffle) "Shuffle · On" else "Shuffle · Off")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small, Alignment.CenterHorizontally),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OndaviChip(if (playback.shuffle) "Shuffle · On" else "Shuffle · Off", playback.shuffle,
+                { player.shuffleModeEnabled = !playback.shuffle })
+            val repeatLabel = when (playback.repeat) {
+                Player.REPEAT_MODE_ALL -> "Repeat · All"
+                Player.REPEAT_MODE_ONE -> "Repeat · One"
+                else -> "Repeat · Off"
             }
-            PlayerModeButton(playback.repeat != Player.REPEAT_MODE_OFF, onClick = {
+            OndaviChip(repeatLabel, playback.repeat != Player.REPEAT_MODE_OFF, {
                 player.repeatMode = when (playback.repeat) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                     Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                     else -> Player.REPEAT_MODE_OFF
                 }
-            }) {
-                Text(when (playback.repeat) {
-                    Player.REPEAT_MODE_ALL -> "Repeat · All"
-                    Player.REPEAT_MODE_ONE -> "Repeat · One"
-                    else -> "Repeat · Off"
-                })
-            }
+            })
         }
-        if (playback.error != null) {
-            Text(playback.error, color = MaterialTheme.colorScheme.error)
-        } else if (playback.state == Player.STATE_BUFFERING) {
-            Text("Buffering…", style = MaterialTheme.typography.bodySmall)
-        }
+        if (playback.error != null) Text(playback.error, color = OndaviColor.danger, style = OndaviType.body)
+        else if (playback.state == Player.STATE_BUFFERING) Text("Buffering…", style = OndaviType.secondary)
     }
-}
-
-@Composable
-private fun PlayerModeButton(active: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.clip(CircleShape).background(
-            if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-        ),
-        content = { label() }
-    )
 }
 
 @Composable
@@ -404,51 +402,40 @@ internal fun rememberPlaybackPosition(player: MediaController, playback: Playbac
 }
 
 @Composable
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 private fun PlayerProgress(player: MediaController, playback: PlaybackView, id: String) {
     val position by rememberPlaybackPosition(player, playback, 500)
     var drag by remember(id) { mutableStateOf<Float?>(null) }
-    if (playback.duration > 0) {
-        val duration = playback.duration.toFloat()
-        val value = (drag ?: position.toFloat()).coerceIn(0f, duration)
-        val playedColor = if (playback.canSeek) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-        Slider(
-            value = value,
-            valueRange = 0f..duration,
-            enabled = playback.canSeek,
-            onValueChange = { drag = it },
-            onValueChangeFinished = {
-                drag?.toLong()?.let(player::seekTo)
-                drag = null
-            },
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Playback position" },
-            thumb = { Box(Modifier.size(10.dp).background(playedColor, CircleShape)) },
-            track = {
-                Box(
-                    Modifier.fillMaxWidth().height(10.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    ) {
-                        Box(Modifier.fillMaxWidth(value / duration).fillMaxHeight().background(playedColor))
-                    }
-                }
+    val duration = playback.duration.coerceAtLeast(0)
+    val shownPosition = drag?.toLong() ?: position
+    OndaviSlider(
+        value = shownPosition.coerceIn(0L, duration).toFloat(),
+        onChange = { drag = it },
+        label = "Playback position",
+        enabled = playback.canSeek && duration > 0,
+        range = 0f..duration.coerceAtLeast(1).toFloat(),
+        onCommit = {
+            drag?.toLong()?.let(player::seekTo)
+            drag = null
+        }
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(elapsed(shownPosition), color = OndaviColor.muted, style = OndaviType.caption)
+        Text(
+            if (duration > 0) "−" + elapsed((duration - shownPosition).coerceAtLeast(0)) else "—",
+            color = OndaviColor.muted, style = OndaviType.caption,
+            modifier = Modifier.semantics {
+                contentDescription = if (duration > 0) "${elapsed((duration - shownPosition).coerceAtLeast(0))} remaining"
+                    else "Duration unavailable"
             }
         )
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val dim = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(elapsed(drag?.toLong() ?: position), color = dim, style = MaterialTheme.typography.labelMedium)
-        if (playback.duration > 0) Text(elapsed(playback.duration), color = dim, style = MaterialTheme.typography.labelMedium)
     }
 }
 
 @Composable
+@OptIn(UnstableApi::class)
 private fun QueueItem(
     player: MediaController, playback: PlaybackView, position: Int, row: QueueRow,
+    artworkLoader: BitmapLoader,
     libraryActions: LibraryActions?,
     reorder: QueueReorder,
     move: (String, String) -> Unit
@@ -473,50 +460,56 @@ private fun QueueItem(
         headlineContent = {
             val song = row.item.librarySong()
             if (song != null) SongTitle(song, libraryActions?.openTrackTarget)
-            else Text(row.item.title(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else Text(row.item.title(), style = OndaviType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
             val artist = row.item.mediaMetadata.artist?.toString().orEmpty()
-            Text(if (current) listOf("Current track", artist).filter(String::isNotBlank).joinToString(" · ") else artist)
+            Text(
+                if (current) listOf("Current track", artist).filter(String::isNotBlank).joinToString(" · ") else artist,
+                style = OndaviType.secondary, color = OndaviColor.muted, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
         },
         leadingContent = {
-            if (canReorder) QueueDragHandle(key, reorder, move) else Text((position + 1).toString())
+            Artwork(row.item.mediaMetadata.artworkUri, artworkLoader, Modifier.size(OndaviSpace.touch))
         },
         modifier = Modifier.zIndex(if (dragging) 1f else 0f)
             .graphicsLayer { translationY = reorder.translation(key) }
-            .padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = OndaviSpace.medium).heightIn(min = OndaviSpace.row).clip(OndaviShape.card)
             .clickable(onClickLabel = "Play this song", onClick = ::playHere),
         trailingContent = {
-            TrackMenu { close ->
-                DropdownMenuItem(text = { Text("Play") }, onClick = {
-                    close()
-                    playHere()
-                })
-                val song = row.item.librarySong()
-                if (song != null && libraryActions != null) {
-                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canReorder) QueueDragHandle(key, reorder, move)
+                TrackMenu { close ->
+                    DropdownMenuItem(text = { Text("Play") }, onClick = {
                         close()
-                        libraryActions.addToPlaylist(song)
+                        playHere()
                     })
-                    DownloadSongMenu(song, libraryActions.downloads, close)
-                    TrackNavigationMenu(song, libraryActions.openCatalog, close, libraryActions.startRadio)
-                }
-                if (position > 0) {
-                    DropdownMenuItem(text = { Text("Move up") }, onClick = {
+                    val song = row.item.librarySong()
+                    if (song != null && libraryActions != null) {
+                        DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+                            close()
+                            libraryActions.addToPlaylist(song)
+                        })
+                        DownloadSongMenu(song, libraryActions.downloads, close)
+                        TrackNavigationMenu(song, libraryActions.openCatalog, close, libraryActions.startRadio)
+                    }
+                    if (position > 0) {
+                        DropdownMenuItem(text = { Text("Move up") }, onClick = {
+                            close()
+                            move(row.item.mediaId, playback.queue[position - 1].item.mediaId)
+                        })
+                    }
+                    if (position < playback.queue.lastIndex) {
+                        DropdownMenuItem(text = { Text("Move down") }, onClick = {
+                            close()
+                            move(row.item.mediaId, playback.queue[position + 1].item.mediaId)
+                        })
+                    }
+                    DropdownMenuItem(text = { Text("Remove from queue") }, onClick = {
                         close()
-                        move(row.item.mediaId, playback.queue[position - 1].item.mediaId)
+                        player.removeMediaItem(row.index)
                     })
                 }
-                if (position < playback.queue.lastIndex) {
-                    DropdownMenuItem(text = { Text("Move down") }, onClick = {
-                        close()
-                        move(row.item.mediaId, playback.queue[position + 1].item.mediaId)
-                    })
-                }
-                DropdownMenuItem(text = { Text("Remove from queue") }, onClick = {
-                    close()
-                    player.removeMediaItem(row.index)
-                })
             }
         }
     )
@@ -526,48 +519,20 @@ private fun QueueItem(
 internal fun TrackMenu(enabled: Boolean = true, content: @Composable (() -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, enabled = enabled) {
-            Text("⋮", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics {
-                contentDescription = "More track actions"
-            })
-        }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             content { expanded = false }
         }
+        OndaviIconButton(OverflowIcon, "More track actions", { expanded = true }, enabled = enabled)
     }
 }
 
-@Composable
-private fun PlayPause(player: MediaController, playback: PlaybackView, compact: Boolean = false) {
-    val icon = if (playback.showPause) PauseIcon else PlayIcon
-    IconButton(
-        onClick = {
-            if (playback.showPause) {
-                player.pause()
-            } else {
-                if (playback.state == Player.STATE_ENDED) player.seekToDefaultPosition()
-                if (playback.state == Player.STATE_IDLE) player.prepare()
-                player.play()
-            }
-        },
-        modifier = Modifier.size(if (compact) 48.dp else 66.dp),
-        colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (compact) Color.Transparent else MaterialTheme.colorScheme.primary,
-            contentColor = if (compact) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
-        )
-    ) {
-        Icon(
-            icon,
-            contentDescription = if (playback.showPause) "Pause" else "Play",
-            modifier = Modifier.size(if (compact) 24.dp else 29.dp)
-        )
-    }
-}
-
-@Composable
-private fun MediaButton(icon: ImageVector, label: String, enabled: Boolean, action: () -> Unit) {
-    IconButton(onClick = action, enabled = enabled) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(28.dp))
+private fun MediaController.togglePlayback(playback: PlaybackView) {
+    if (playback.showPause) {
+        pause()
+    } else {
+        if (playback.state == Player.STATE_ENDED) seekToDefaultPosition()
+        if (playback.state == Player.STATE_IDLE) prepare()
+        play()
     }
 }
 
@@ -586,40 +551,22 @@ internal fun Artwork(
     uri: Uri?,
     loader: BitmapLoader,
     modifier: Modifier,
-    shape: Shape = RoundedCornerShape(9.dp)
+    shape: Shape = OndaviShape.artwork
 ) {
     val bitmap by rememberArtwork(uri, loader)
-    Surface(modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
-        val image = bitmap
-        if (image != null) {
-            Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else if (uri == null) {
-            Image(painterResource(R.drawable.ondavi_icon), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-    }
+    OndaviCover(bitmap, modifier, shape)
 }
 
 @Composable
 @OptIn(UnstableApi::class)
-internal fun ArtworkAtmosphere(uri: Uri?, loader: BitmapLoader, modifier: Modifier, opacity: Float = 0.36f) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || uri == null) return
+internal fun ArtworkAtmosphere(uri: Uri?, loader: BitmapLoader, modifier: Modifier) {
     val bitmap by rememberArtwork(uri, loader)
-    val image = bitmap ?: return
-    val monochrome = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
-    Box(modifier) {
-        Image(
-            image.asImageBitmap(), null, Modifier.matchParentSize().blur(32.dp),
-            contentScale = ContentScale.Crop,
-            colorFilter = monochrome,
-            alpha = opacity
-        )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xd0111115)))))
-    }
+    OndaviGlassArtwork(bitmap, modifier)
 }
 
 @Composable
 @OptIn(UnstableApi::class)
-private fun rememberArtwork(uri: Uri?, loader: BitmapLoader): State<Bitmap?> {
+internal fun rememberArtwork(uri: Uri?, loader: BitmapLoader): State<Bitmap?> {
     val result = remember(uri, loader) {
         mutableStateOf(uri?.let { (loader as? ArtworkLoader)?.cached(it) })
     }
@@ -653,10 +600,13 @@ private val PlayIcon = playerIcon("Play", "M7 4.5l12 7.5-12 7.5v-15z")
 private val PauseIcon = playerIcon("Pause", "M7 4h3.6v16H7zM13.4 4H17v16h-3.6z")
 private val PreviousIcon = playerIcon("Previous", "M6 5v14M18 5l-9 7 9 7V5z")
 private val NextIcon = playerIcon("Next", "M18 5v14M6 5l9 7-9 7V5z")
-private val ExpandIcon = playerIcon("Expand", "M6 15l6-6 6 6", filled = false)
+private val CollapseIcon = playerIcon("Back", "M5 9l7 7 7-7", filled = false)
+private val QueueIcon = playerIcon("Queue", "M5 6h14M5 12h14M5 18h9", filled = false)
+private val DeviceIcon = playerIcon("Devices", "M3 4h18v13H3zM8 21h8M12 17v4", filled = false)
+private val OverflowIcon = playerIcon("More track actions", "M12 5h0.1M12 12h0.1M12 19h0.1", filled = false)
 
 internal fun playerIcon(name: String, path: String, filled: Boolean = true): ImageVector =
-    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    ImageVector.Builder(name, OndaviSpace.icon, OndaviSpace.icon, 24f, 24f)
         .addPath(
             pathData = PathParser().parsePathString(path).toNodes(),
             fill = if (filled) SolidColor(Color.Black) else null,

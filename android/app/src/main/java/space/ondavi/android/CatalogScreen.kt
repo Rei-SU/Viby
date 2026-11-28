@@ -1,12 +1,13 @@
 package space.ondavi.android
 
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,32 +20,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,11 +53,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.core.net.toUri
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -127,6 +126,10 @@ internal fun CatalogSearch(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val selectedFilter = remember { BringIntoViewRequester() }
+    LaunchedEffect(kind) {
+        selectedFilter.bringIntoView()
+    }
     val groups = remember(results) { results.groupBy(CatalogEntry::kind) }
     val songs = remember(groups) { groups[CatalogKind.Song].orEmpty().map(CatalogEntry::song) }
     val openResult = { entry: CatalogEntry ->
@@ -179,70 +182,56 @@ internal fun CatalogSearch(
     }
     Column(modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(
+                start = OndaviSpace.screen, top = OndaviSpace.medium, end = OndaviSpace.screen
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
         ) {
-            OutlinedTextField(
-                value = query, onValueChange = onQuery,
-                label = { Text("Search music") },
-                leadingIcon = { Icon(SearchIcon, null, Modifier.size(20.dp)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Button(onClick = submit, enabled = query.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Search")
-            }
+            OndaviSearchField(query, onQuery, submit, Modifier.weight(1f))
+            OndaviAction("Search", submit, enabled = query.isNotBlank())
         }
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().padding(start = OndaviSpace.screen, end = OndaviSpace.medium, top = OndaviSpace.half),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
         ) {
-            (listOf(null) + searchKinds).forEach { filter ->
-                FilterChip(
-                    selected = filter == kind,
-                    onClick = { onKind(filter) },
-                    label = { Text(filter?.label ?: "All") },
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
-                    )
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(
-                onClick = { onQuality(if (quality == AudioQuality.Best) AudioQuality.DataSaver else AudioQuality.Best) }
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
             ) {
-                Text(
-                    if (quality == AudioQuality.Best) "Quality · Best" else "Quality · Data Saver",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                for (filter in listOf(null) + searchKinds) {
+                    OndaviChip(
+                        filter?.label ?: "All", filter == kind, { onKind(filter) },
+                        if (filter == kind) Modifier.bringIntoViewRequester(selectedFilter) else Modifier
+                    )
+                }
+            }
+            val qualityLabel = if (quality == AudioQuality.Best) "Best" else "Data Saver"
+            TextButton(
+                onClick = { onQuality(if (quality == AudioQuality.Best) AudioQuality.DataSaver else AudioQuality.Best) },
+                modifier = Modifier.semantics { contentDescription = "Quality · $qualityLabel" }
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Quality", style = OndaviType.caption, color = OndaviColor.muted)
+                    Text(qualityLabel, style = OndaviType.action)
+                }
             }
         }
-        GlassDivider(Modifier.padding(horizontal = 20.dp))
+        GlassDivider(Modifier.padding(horizontal = OndaviSpace.screen))
         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 10.dp)) {
+        LazyColumn(state = scroll, contentPadding = PaddingValues(top = OndaviSpace.small, bottom = OndaviSpace.medium)) {
             if (query.isBlank() && recents.isNotEmpty()) {
                 item("recents") {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Recent searches", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = onClearRecents) { Text("Clear") }
-                    }
+                    CatalogSectionHeading("Recent searches", "Clear", onClearRecents)
                 }
                 items(recents, key = { "recent:$it" }) { term ->
                     ListItem(
-                        headlineContent = { Text(term) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(RecentSearchIcon, null, Modifier.size(OndaviSpace.icon), tint = OndaviColor.muted)
+                        },
+                        headlineContent = { Text(term, style = OndaviType.row) },
                         modifier = Modifier.clickable {
                             focus.clearFocus()
                             onSearch(term)
@@ -252,15 +241,21 @@ internal fun CatalogSearch(
                 return@LazyColumn
             }
             if (status != null) item {
-                Text(status, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(
+                    status, Modifier.padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+                    style = OndaviType.body, color = OndaviColor.muted
+                )
             }
             if (results.isNotEmpty() && quick) item("quick") {
-                Text("Quick results", Modifier.padding(20.dp, 10.dp), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Quick results", Modifier.padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+                    style = OndaviType.secondary, color = OndaviColor.muted
+                )
             }
             if (kind == null) {
                 val top = results.firstOrNull()
                 if (!quick && top != null) item("top") {
-                    Text("Top result", Modifier.padding(20.dp, 10.dp), style = MaterialTheme.typography.titleMedium)
+                    CatalogSectionHeading("Top result")
                     resultRow(top, true)
                 }
                 for (category in searchKinds) {
@@ -268,14 +263,15 @@ internal fun CatalogSearch(
                     if (entries.isEmpty()) continue
                     val count = if (quick) 3 else 6
                     item(category.name) {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(category.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (entries.size > count) TextButton(onClick = {
+                        CatalogSectionHeading(
+                            category.label,
+                            "Show all",
+                            if (entries.size > count) ({
                                 focus.clearFocus()
                                 onKind(category)
                                 onSearch(query)
-                            }) { Text("Show all") }
-                        }
+                            }) else null
+                        )
                     }
                     items(entries.take(count), key = { "${category.name}:${it.id}" }) { resultRow(it, false) }
                 }
@@ -285,6 +281,9 @@ internal fun CatalogSearch(
         }
     }
 }
+
+private val RecentSearchIcon =
+    playerIcon("Recent search", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2", filled = false)
 
 @Composable
 private fun SearchReleaseMenu(
@@ -333,19 +332,20 @@ private fun SearchReleaseMenu(
 internal fun CatalogRow(
     entry: CatalogEntry, loader: BitmapLoader, trailing: (@Composable () -> Unit)? = null, onOpen: () -> Unit
 ) {
+    val artwork by rememberArtwork(entry.artwork, loader)
+    val shape = if (entry.kind == CatalogKind.Artist) OndaviShape.control else OndaviShape.artwork
     ListItem(
+        headlineContent = {
+            Text(entry.title, style = OndaviType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
         modifier = Modifier.clickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
-            Artwork(
-                entry.artwork, loader, Modifier.size(48.dp),
-                if (entry.kind == CatalogKind.Artist) CircleShape else RoundedCornerShape(9.dp)
-            )
+            OndaviCover(artwork, Modifier.size(OndaviSpace.artwork).clip(shape))
         },
-        headlineContent = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         trailingContent = trailing,
         supportingContent = entry.subtitle.takeIf(String::isNotBlank)?.let { subtitle ->
-            { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            { Text(subtitle, style = OndaviType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     )
 }
@@ -382,22 +382,30 @@ internal fun CatalogLinkLookup(
             failed = true
         }
     }
-    Column(modifier) {
-        OndaviBackButton(onBack, Modifier.padding(horizontal = 10.dp))
-        Text(entry.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+    val artwork by rememberArtwork(entry.artwork, loader)
+    val artist = entry.kind == CatalogKind.Artist
+    CatalogDetailLayout(entry.title, artwork, onBack, modifier) {
+        item("header") {
+            CatalogHero(entry.title, artwork, artworkSize = if (artist || entry.artwork != null) OndaviSpace.catalogLookupCover else null, portrait = artist) {
+                CatalogSubtitle(entry.subtitle)
+            }
+        }
         val found = matches
         when {
-            failed -> {
-                Text("Couldn’t load catalog results.", Modifier.padding(horizontal = 20.dp))
-                TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Retry") }
+            failed -> item("error") {
+                CatalogStatus("Couldn’t load catalog results.", "Retry", { attempt++ })
                 if (entry.kind == CatalogKind.TrackRelease) TextButton(
                     onClick = { onResolve(entry.copy(kind = CatalogKind.Song), null) },
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = OndaviSpace.medium)
                 ) { Text("Open song details") }
             }
-            found == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            found.isEmpty() -> Text("No matching artists found.", Modifier.padding(horizontal = 20.dp))
-            else -> LazyColumn {
+            found == null -> item("loading") {
+                OndaviSkeleton("Looking up ${entry.title}", Modifier.padding(OndaviSpace.screen))
+            }
+            found.isEmpty() -> item("empty") {
+                CatalogStatus("No matching artists found.")
+            }
+            else -> {
                 items(found, key = CatalogEntry::id) { artist -> CatalogRow(artist, loader) { onResolve(artist, null) } }
             }
         }
@@ -406,7 +414,6 @@ internal fun CatalogLinkLookup(
 
 @Composable
 @OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalLayoutApi::class)
 internal fun CatalogDetails(
     entry: CatalogEntry,
     load: suspend (CatalogEntry) -> CatalogPage,
@@ -446,213 +453,318 @@ internal fun CatalogDetails(
     val artists = page?.artists.orEmpty()
     val isCollection = entry.kind == CatalogKind.Album || entry.kind == CatalogKind.Playlist
     val isDiscography = entry.kind == CatalogKind.Discography
+    val isArtist = entry.kind == CatalogKind.Artist
+    val artwork by rememberArtwork(header.artwork ?: entry.artwork, loader)
     var releaseFilter by rememberSaveable(entry.id, entry.params) { mutableStateOf("All releases") }
     var grid by rememberSaveable(entry.id, entry.params) { mutableStateOf(false) }
     val scroll = key(entry.id, entry.params) { rememberLazyListState() }
     LaunchedEffect(entry.focusedTrackId, page) {
         val id = entry.focusedTrackId ?: return@LaunchedEffect
         val index = songs.indexOfFirst { it.id == id }
-        // The album header and collection actions occupy the first two items.
+        // The hero and track heading occupy the first two items.
         if (isCollection && index >= 0) scroll.scrollToItem(index + 2)
     }
-    Column(modifier) {
-        OndaviBackButton(onBack, Modifier.padding(horizontal = 10.dp))
-        if (page == null && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-        LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 10.dp)) {
-            item("header") {
-                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)) {
-                    ArtworkAtmosphere(header.artwork, loader, Modifier.matchParentSize())
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            if (!isDiscography && entry.kind != CatalogKind.Mood) {
-                                Artwork(
-                                    header.artwork, loader, Modifier.size(94.dp),
-                                    if (entry.kind == CatalogKind.Artist) CircleShape else RoundedCornerShape(12.dp)
-                                )
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    header.title, style = MaterialTheme.typography.headlineSmall,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis
-                                )
-                                if (artists.isNotEmpty()) {
-                                    val credit = artists.joinToString(", ", transform = CatalogLink::title)
-                                    val rest = header.subtitle.removePrefix(credit).removePrefix(" · ").trim()
-                                    ArtistCredits(credit, artists, actions.openCatalog, maxLines = 3, suffix = rest)
-                                } else if (header.subtitle.isNotBlank()) {
-                                    Text(
-                                        header.subtitle, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                                if (isCollection && songs.isNotEmpty()) {
-                                    Text(
-                                        count(songs.size, "track"), style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        if (isCollection) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (entry.kind == CatalogKind.Album && canSave) {
-                                    OutlinedButton(
-                                        onClick = { onSave(header, !saved) },
-                                        border = BorderStroke(1.dp, GlassEdge)
-                                    ) {
-                                        Text(if (saved) "Remove saved album" else "Save album")
-                                    }
-                                }
-                                val album = entry.kind == CatalogKind.Album
-                                val offline = actions.downloads
-                                CollectionDownloadButton(
-                                    DownloadGroup(
-                                        if (album) DownloadKind.Album else DownloadKind.Playlist,
-                                        header.id, header.title, header.subtitle, header.artwork, offline.quality, songs
-                                    ),
-                                    offline, if (album) "Download album" else "Download playlist"
-                                )
-                                if (songs.isNotEmpty()) TrackMenu { close -> CollectionQueueActions(songs, actions, close) }
-                            }
-                        }
-                        if (entry.kind == CatalogKind.Artist) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (shelves.isNotEmpty() && onPlayArtist != null) {
-                                    Button(onClick = { onPlayArtist(header, songs) }) { Text("Play all") }
-                                }
-                                if (songs.isNotEmpty()) {
-                                    OutlinedButton(enabled = songs.any(actions.playable), onClick = { onPlay(songs, 0, false) }) {
-                                        Text("Play top songs")
-                                    }
-                                    actions.startRadio?.let { start ->
-                                        OutlinedButton(onClick = { start(songs.first()) }) { Text("Start radio") }
-                                    }
-                                }
-                                if (shelves.isNotEmpty()) OutlinedButton(onClick = {
-                                    onOpen(CatalogEntry(header.id, CatalogKind.Discography, "Discography", header.title))
-                                }) { Text("View discography") }
-                            }
-                        }
-                    }
+    CatalogDetailLayout(header.title, artwork, onBack, modifier, scroll) {
+        item("header") {
+            CatalogHero(
+                header.title, artwork,
+                artworkSize = when {
+                    isCollection -> OndaviSpace.releaseCover
+                    isArtist -> OndaviSpace.artistCover
+                    else -> null
+                },
+                portrait = isArtist
+            ) {
+                if (artists.isNotEmpty()) {
+                    val credit = artists.joinToString(", ", transform = CatalogLink::title)
+                    val rest = header.subtitle.removePrefix(credit).removePrefix(" · ").trim()
+                    ArtistCredits(credit, artists, actions.openCatalog, maxLines = 3, suffix = rest,
+                        style = OndaviType.trackArtist)
+                } else {
+                    CatalogSubtitle(header.subtitle)
                 }
-            }
-            error?.let { message ->
-                item("error") {
-                    Text(message, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                    TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Retry") }
-                }
-            }
-            if (isCollection && songs.isNotEmpty()) item("collection-actions") {
-                val playable = songs.any(actions.playable)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(enabled = playable, onClick = { onPlay(songs, 0, false) }) { Text("Play all") }
-                    OutlinedButton(
-                        enabled = playable, onClick = { onPlay(songs, 0, true) },
-                        border = BorderStroke(1.dp, GlassEdge)
-                    ) { Text("Shuffle") }
-                    OutlinedButton(
-                        enabled = playable, onClick = { onEnqueue(songs) },
-                        border = BorderStroke(1.dp, GlassEdge)
-                    ) { Text("Add to queue") }
-                }
-            }
-            if (entry.kind == CatalogKind.Artist && songs.isNotEmpty()) item("top-songs") {
-                Text("Top songs", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
-            }
-            items(songs.size, key = { "song-$it" }) { index ->
-                val song = songs[index]
-                SongRow(
-                    song, song.id in liked, loader, actions, { onPlay(songs, index, false) },
-                    trackNumber = if (entry.kind == CatalogKind.Album) index + 1 else null,
-                    linkTitle = entry.kind != CatalogKind.Album,
-                    highlighted = song.id == entry.focusedTrackId
-                )
-            }
-            if (isDiscography && shelves.isNotEmpty()) {
-                val releases = (if (releaseFilter == "All releases") shelves else shelves.filter { it.title == releaseFilter })
-                    .discographyReleases()
-                item("discography-filters") {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (shelves.size > 1) (listOf("All releases") + shelves.map(ReleaseShelf::title)).distinct().forEach { label ->
-                            FilterChip(selected = releaseFilter == label, onClick = { releaseFilter = label }, label = { Text(label) })
-                        }
-                        OutlinedButton(onClick = { grid = !grid }) { Text(if (grid) "List view" else "Grid view") }
-                    }
-                }
-                if (grid) {
-                    items(releases.chunked(2), key = { "grid-${it.first().id}" }) { pair ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            pair.forEach { release -> CatalogCard(release, loader, Modifier.weight(1f)) { onOpen(release) } }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                } else items(releases, key = { "release-${it.id}" }) { CatalogRow(it, loader) { onOpen(it) } }
-            } else {
-                shelves.forEachIndexed { index, shelf ->
-                    item("shelf-$index") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                shelf.title, Modifier.weight(1f).padding(vertical = 10.dp),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            shelf.more?.let { more -> TextButton(onClick = { onOpen(more) }) { Text("View all") } }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(shelf.releases, key = CatalogEntry::id) { release ->
-                                CatalogCard(release, loader) { onOpen(release) }
-                            }
-                        }
-                    }
-                }
-            }
-            page?.discoveryShelves?.forEachIndexed { index, shelf ->
-                item("discovery-$index") {
-                    DiscoveryRail(
-                        shelf, loader, onOpen = onOpen,
-                        onPlay = { items, position -> onPlay(items, position, false) }, horizontalPadding = 20
+                if (isCollection) {
+                    CatalogCollectionActions(
+                        header, songs, actions, saved, canSave, onSave, onPlay, onEnqueue
                     )
                 }
+                if (isArtist) {
+                    CatalogArtistActions(header, songs, shelves, actions, onPlay, onPlayArtist, onOpen)
+                }
             }
-            if (page != null && songs.isEmpty() && shelves.all { it.releases.isEmpty() } &&
-                page?.discoveryShelves.orEmpty().isEmpty()
-            ) item("empty") {
-                Text("Nothing available here yet.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+        val failure = error
+        if (failure != null) item("error") {
+            CatalogStatus(failure, actionLabel = "Retry", onAction = { attempt++ })
+        }
+        if (page == null && failure == null) item("loading") {
+            OndaviSkeleton("Loading ${header.title}", Modifier.padding(OndaviSpace.screen))
+        }
+        if (songs.isNotEmpty() && (isCollection || isArtist)) item("tracks") {
+            CatalogSectionHeading(if (isArtist) "Top songs" else count(songs.size, "track"))
+        }
+        items(songs.size, key = { "song-$it" }) { index ->
+            val song = songs[index]
+            SongRow(
+                song, song.id in liked, loader, actions, { onPlay(songs, index, false) },
+                trackNumber = if (entry.kind == CatalogKind.Album) index + 1 else null,
+                linkTitle = entry.kind != CatalogKind.Album,
+                highlighted = song.id == entry.focusedTrackId
+            )
+        }
+        if (isDiscography && shelves.isNotEmpty()) {
+            val releases = (if (releaseFilter == "All releases") shelves else shelves.filter { it.title == releaseFilter })
+                .discographyReleases()
+            if (shelves.size > 1) {
+                item("discography-filters") {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = OndaviSpace.screen),
+                        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+                    ) {
+                        for (label in (listOf("All releases") + shelves.map(ReleaseShelf::title)).distinct()) {
+                            OndaviChip(label, releaseFilter == label, { releaseFilter = label })
+                        }
+                    }
+                }
+            }
+            item("discography-presentation") {
+                CatalogSectionHeading(count(releases.size, "release"), if (grid) "List view" else "Grid view", { grid = !grid })
+            }
+            if (grid) {
+                items(releases.chunked(2), key = { "grid-${it.first().id}" }) { pair ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+                        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+                    ) {
+                        pair.forEach { release -> CatalogCard(release, loader, Modifier.weight(1f)) { onOpen(release) } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else items(releases, key = { "release-${it.id}" }) { CatalogRow(it, loader) { onOpen(it) } }
+        } else {
+            shelves.forEachIndexed { index, shelf ->
+                item("shelf-$index") {
+                    CatalogSectionHeading(shelf.title, "View all", shelf.more?.let { more -> { onOpen(more) } })
+                    LazyRow(
+                        contentPadding = PaddingValues(
+                            start = OndaviSpace.screen, end = OndaviSpace.screen, bottom = OndaviSpace.medium
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+                    ) {
+                        items(shelf.releases, key = CatalogEntry::id) { release ->
+                            CatalogCard(release, loader) { onOpen(release) }
+                        }
+                    }
+                }
+            }
+        }
+        page?.discoveryShelves?.forEachIndexed { index, shelf ->
+            item("discovery-$index") {
+                DiscoveryRail(
+                    shelf, loader, onOpen = onOpen,
+                    onPlay = { items, position -> onPlay(items, position, false) }, horizontalPadding = OndaviSpace.screen
+                )
+            }
+        }
+        if (page != null && songs.isEmpty() && shelves.all { it.releases.isEmpty() } &&
+            page?.discoveryShelves.orEmpty().isEmpty()
+        ) item("empty") {
+            CatalogStatus("Nothing available here yet.")
+        }
+    }
+}
+
+@Composable
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+private fun CatalogCollectionActions(
+    entry: CatalogEntry,
+    songs: List<Song>,
+    actions: LibraryActions,
+    saved: Boolean,
+    canSave: Boolean,
+    onSave: (CatalogEntry, Boolean) -> Unit,
+    onPlay: (List<Song>, Int, Boolean) -> Unit,
+    onEnqueue: (List<Song>) -> Unit
+) {
+    val playable = songs.any(actions.playable)
+    val album = entry.kind == CatalogKind.Album
+    if (songs.isNotEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = OndaviSpace.small),
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OndaviAction("Play all", { onPlay(songs, 0, false) }, Modifier.weight(1f), enabled = playable)
+            OndaviAction("Shuffle", { onPlay(songs, 0, true) }, Modifier.weight(1f), primary = false, enabled = playable)
+            TrackMenu { close -> CollectionQueueActions(songs, actions, close) }
+        }
+    }
+    if ((album && canSave) || songs.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            if (songs.isNotEmpty()) {
+                OndaviAction("Add to queue", { onEnqueue(songs) }, primary = false, enabled = playable)
+            }
+            if (album && canSave) {
+                OndaviAction(if (saved) "Remove saved album" else "Save album", { onSave(entry, !saved) }, primary = false)
+            }
+            val downloads = actions.downloads
+            CollectionDownloadButton(
+                DownloadGroup(
+                    if (album) DownloadKind.Album else DownloadKind.Playlist,
+                    entry.id, entry.title, entry.subtitle, entry.artwork, downloads.quality, songs
+                ),
+                downloads, if (album) "Download album" else "Download playlist"
+            )
+        }
+    }
+}
+
+@Composable
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+private fun CatalogArtistActions(
+    entry: CatalogEntry,
+    songs: List<Song>,
+    shelves: List<ReleaseShelf>,
+    actions: LibraryActions,
+    onPlay: (List<Song>, Int, Boolean) -> Unit,
+    onPlayArtist: ((CatalogEntry, List<Song>) -> Unit)?,
+    onOpen: (CatalogEntry) -> Unit
+) {
+    if (songs.isEmpty() && shelves.isEmpty()) return
+    val playAll = onPlayArtist.takeIf { shelves.isNotEmpty() }
+    FlowRow(
+        Modifier.padding(top = OndaviSpace.small),
+        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
+    ) {
+        if (playAll != null) {
+            OndaviAction("Play all", { playAll(entry, songs) })
+        }
+        if (songs.isNotEmpty()) {
+            OndaviAction(
+                "Play top songs", { onPlay(songs, 0, false) },
+                primary = playAll == null, enabled = songs.any(actions.playable)
+            )
+            actions.startRadio?.let { start ->
+                OndaviAction("Start radio", { start(songs.first()) }, primary = false)
+            }
+        }
+        if (shelves.isNotEmpty()) {
+            OndaviAction("View discography", {
+                onOpen(CatalogEntry(entry.id, CatalogKind.Discography, "Discography", entry.title))
+            }, primary = false)
+        }
+    }
+}
+
+@Composable
+internal fun CatalogDetailLayout(
+    title: String,
+    artwork: Bitmap?,
+    onBack: () -> Unit,
+    modifier: Modifier,
+    scroll: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit
+) {
+    val showCompactTitle by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.half)) {
+            if (showCompactTitle) OndaviGlass(Modifier.matchParentSize(), artwork) {}
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).padding(end = OndaviSpace.medium),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+            ) {
+                OndaviBackButton(onBack)
+                if (showCompactTitle) {
+                    Text(title, style = OndaviType.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = OndaviSpace.medium), content = content)
+    }
+}
+
+@Composable
+internal fun CatalogHero(
+    title: String,
+    artwork: Bitmap?,
+    artworkSize: Dp?,
+    portrait: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    Box(Modifier.fillMaxWidth()) {
+        OndaviArtworkWash(artwork, Modifier.matchParentSize())
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.medium),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+        ) {
+            if (artworkSize != null) {
+                val shape = if (portrait) OndaviShape.control else OndaviShape.artwork
+                OndaviCover(
+                    artwork,
+                    Modifier.align(Alignment.CenterHorizontally).widthIn(max = artworkSize)
+                        .fillMaxWidth().aspectRatio(1f).clip(shape)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                Text(title, Modifier.semantics { heading() }, style = OndaviType.screen)
+                content()
             }
         }
     }
 }
 
 @Composable
+private fun CatalogSubtitle(text: String) {
+    if (text.isNotBlank()) {
+        Text(text, style = OndaviType.trackArtist, color = OndaviColor.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun CatalogSectionHeading(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).padding(start = OndaviSpace.screen, end = OndaviSpace.medium),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = OndaviType.section)
+        if (actionLabel != null && onAction != null) {
+            TextButton(onAction) { Text(actionLabel, style = OndaviType.action) }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogStatus(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+    ) {
+        Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = OndaviColor.muted, style = OndaviType.body)
+        if (actionLabel != null && onAction != null) OndaviAction(actionLabel, onAction, primary = false)
+    }
+}
+
+@Composable
 @OptIn(UnstableApi::class)
 internal fun CatalogCard(
-    entry: CatalogEntry, loader: BitmapLoader, modifier: Modifier = Modifier.width(130.dp), onOpen: () -> Unit
+    entry: CatalogEntry, loader: BitmapLoader, modifier: Modifier = Modifier.width(OndaviSpace.railCard), onOpen: () -> Unit
 ) {
+    val artwork by rememberArtwork(entry.artwork, loader)
+    val shape = if (entry.kind == CatalogKind.Artist) OndaviShape.control else OndaviShape.artwork
     Column(
-        modifier.clip(RoundedCornerShape(12.dp))
+        modifier.clip(OndaviShape.artwork)
             .clickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
     ) {
-        Artwork(entry.artwork, loader, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
-        Text(entry.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        OndaviCover(artwork, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))
+        Text(entry.title, style = OndaviType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (entry.subtitle.isNotBlank()) Text(
-            entry.subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis
+            entry.subtitle, style = OndaviType.secondary, maxLines = 1, color = OndaviColor.muted, overflow = TextOverflow.Ellipsis
         )
     }
 }

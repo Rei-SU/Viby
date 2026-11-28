@@ -1,21 +1,21 @@
 package space.ondavi.android
 
 import androidx.annotation.OptIn
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,9 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import kotlinx.coroutines.CancellationException
@@ -84,9 +85,15 @@ internal fun TrackLyricsScreen(
         }
     }
     Column(modifier) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-            Text(song.title, style = MaterialTheme.typography.headlineSmall)
-            if (song.artist.isNotBlank()) Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.medium),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
+        ) {
+            Text(song.title, Modifier.semantics { heading() }, style = OndaviType.trackTitle,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (song.artist.isNotBlank()) {
+                Text(song.artist, style = OndaviType.trackArtist, color = OndaviColor.muted)
+            }
         }
         when (val result = lyrics) {
             is Lyrics.Synced -> {
@@ -96,23 +103,22 @@ internal fun TrackLyricsScreen(
                 )
             }
             is Lyrics.Plain -> LazyColumn(
-                Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = OndaviSpace.screen, vertical = OndaviSpace.medium),
+                verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
             ) {
                 itemsIndexed(result.text.lines()) { _, line ->
-                    Text(line, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 2.dp))
+                    Text(line, style = OndaviType.lyric)
                 }
                 item { LyricsSource(result.source) }
             }
-            Lyrics.Instrumental -> Text("Instrumental track", Modifier.padding(24.dp))
-            Lyrics.Missing -> Text("No lyrics found for this track.", Modifier.padding(24.dp))
-            Lyrics.Offline -> {
-                Text("Lyrics haven’t been saved for this track.", Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
-                TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 14.dp)) { Text("Retry") }
-            }
-            null -> if (error) {
-                Text("Couldn’t load lyrics.", Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
-                TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 14.dp)) { Text("Retry") }
-            } else LinearProgressIndicator(Modifier.fillMaxWidth())
+            Lyrics.Instrumental -> OndaviMessage("Instrumental track", "", DiscIcon)
+            Lyrics.Missing -> OndaviMessage("No lyrics found for this track.", "", DiscIcon)
+            Lyrics.Offline -> OndaviMessage("Lyrics haven’t been saved for this track.", "", DiscIcon,
+                actionLabel = "Retry", onAction = { attempt++ })
+            null -> if (error) OndaviMessage("Couldn’t load lyrics.", "", DiscIcon,
+                actionLabel = "Retry", onAction = { attempt++ }, error = true)
+            else OndaviSkeleton("Loading lyrics", Modifier.padding(OndaviSpace.screen))
         }
     }
 }
@@ -133,23 +139,34 @@ private fun SyncedLines(
         if (following) scroll.animateScrollToItem((active - 2).coerceAtLeast(0))
     }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).padding(horizontal = OndaviSpace.screen),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 "Synced lyrics", Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge
+                color = OndaviColor.muted, style = OndaviType.caption
             )
             if (!following) TextButton(onClick = { following = true }) { Text("Follow lyrics") }
         }
         LazyColumn(
             Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            contentPadding = PaddingValues(
+                start = OndaviSpace.medium, end = OndaviSpace.medium,
+                top = OndaviSpace.small, bottom = OndaviSpace.large
+            ),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
         ) {
             itemsIndexed(lines) { index, line ->
                 val selected = index == active
+                val emphasis by animateColorAsState(
+                    if (selected) OndaviColor.lyricEmphasis else Color.Transparent,
+                    OndaviMotion.screen(), label = "Current lyric"
+                )
                 Text(
                     line.text,
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).clip(OndaviShape.card)
+                        .background(emphasis)
                         .semantics {
                             this.selected = selected
                             if (selected) stateDescription = "Current lyric"
@@ -157,9 +174,9 @@ private fun SyncedLines(
                         .clickable(enabled = canSeek, onClickLabel = "Seek to this lyric") {
                             following = true
                             onSeek(line.positionMs)
-                        }.padding(horizontal = 12.dp, vertical = 11.dp),
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = if (selected) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium
+                        }.padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.small),
+                    color = if (selected) OndaviColor.text else OndaviColor.lyricInactive,
+                    style = OndaviType.lyric
                 )
             }
             item { LyricsSource("LRCLIB") }
@@ -170,7 +187,7 @@ private fun SyncedLines(
 @Composable
 private fun LyricsSource(name: String) {
     Text(
-        "Lyrics by $name", Modifier.padding(vertical = 14.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium
+        "Lyrics by $name", Modifier.padding(OndaviSpace.medium),
+        color = OndaviColor.muted, style = OndaviType.caption
     )
 }

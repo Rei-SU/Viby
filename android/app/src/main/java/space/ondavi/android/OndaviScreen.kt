@@ -3,37 +3,21 @@ package space.ondavi.android
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,8 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -64,6 +48,8 @@ private val tabIcons = mapOf(
     Tab.Library to DiscIcon
 )
 private val settingsIcon = playerIcon("Settings", "M4 7h16M4 17h16M9 4v6M15 14v6", filled = false)
+private val accountIcon = playerIcon("Account", "M12 3a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM4 21v-1a8 6 0 0 1 16 0v1", filled = false)
+private val openAudioIcon = playerIcon("Open audio", "M3 7V5h6l2 3h10v12H3zM9 15h6M12 12v6", filled = false)
 private data class PlaylistEdit(val playlist: LocalPlaylist? = null, val songs: List<Song> = emptyList())
 
 @Composable
@@ -93,6 +79,7 @@ internal fun OndaviScreen(
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var openedDownload by rememberSaveable { mutableStateOf<String?>(null) }
+    var downloadReturnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var submittedQuery by rememberSaveable { mutableStateOf("") }
     var searchAttempt by rememberSaveable { mutableIntStateOf(0) }
@@ -105,6 +92,7 @@ internal fun OndaviScreen(
     var accountOpen by rememberSaveable { mutableStateOf(false) }
     var updatesOpen by rememberSaveable { mutableStateOf(false) }
     var devicesOpen by rememberSaveable { mutableStateOf(false) }
+    var returnToPlayerFromDevices by rememberSaveable { mutableStateOf(false) }
     var importOpen by rememberSaveable { mutableStateOf(false) }
     var importLink by rememberSaveable { mutableStateOf("") }
     var importPage by rememberSaveable { mutableIntStateOf(0) }
@@ -142,6 +130,8 @@ internal fun OndaviScreen(
     val liked = remember(local?.favorites) { local?.favorites.orEmpty().map(Song::id).toSet() }
     val searchScroll = rememberLazyListState()
     val canSearch = music != null && !networkState.offline
+    val visibleTabs = if (canSearch) Tab.entries else listOf(Tab.Home, Tab.Library)
+    val hasDownloads = downloads.supported || offline.groups.isNotEmpty()
     var discovery by remember(music) { mutableStateOf<DiscoveryHome?>(null) }
     var discoveryFailed by remember(music) { mutableStateOf(false) }
     var discoveryAttempt by remember { mutableIntStateOf(0) }
@@ -174,8 +164,10 @@ internal fun OndaviScreen(
         if (visibleProfile == null) {
             collection = null
             openedDownload = null
+            downloadReturnTab = null
             catalogPath = emptyList()
             showPlayer = false
+            returnToPlayerFromDevices = false
             importOpen = false
             picker = null
             editor = null
@@ -192,6 +184,7 @@ internal fun OndaviScreen(
         tab = Tab.Library
         collection = null
         openedDownload = null
+        downloadReturnTab = null
         catalogPath = emptyList()
         importLink = link
         importPage++
@@ -211,17 +204,28 @@ internal fun OndaviScreen(
         updatesOpen = false
         devicesOpen = false
         importOpen = false
+        downloadReturnTab = null
         catalogPath = catalogPath + entry
     }
     fun closePage() {
         when {
-            devicesOpen -> devicesOpen = false
+            devicesOpen -> {
+                devicesOpen = false
+                showPlayer = returnToPlayerFromDevices
+                returnToPlayerFromDevices = false
+            }
             accountOpen -> accountOpen = false
             updatesOpen -> updatesOpen = false
             settingsOpen -> settingsOpen = false
             importOpen -> importOpen = false
             catalogPath.isNotEmpty() -> catalogPath = catalogPath.dropLast(1)
             openedDownload != null -> openedDownload = null
+            collection == DOWNLOADS && downloadReturnTab != null -> {
+                tab = downloadReturnTab?.takeIf { it in visibleTabs } ?: Tab.Home
+                downloadReturnTab = null
+                collection = null
+                settingsOpen = true
+            }
             else -> collection = null
         }
     }
@@ -287,8 +291,16 @@ internal fun OndaviScreen(
     OndaviTheme {
         AndroidWhatsNewPrompt()
         if (showPlayer && controller != null) {
-            BackHandler { showPlayer = false }
-            NowPlayingScreen(controller, playback, loader, liked, if (local != null) actions else null) {
+            NowPlayingScreen(
+                controller, playback, loader, liked, if (local != null) actions else null,
+                onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
+                    {
+                        returnToPlayerFromDevices = true
+                        showPlayer = false
+                        devicesOpen = true
+                    }
+                } else null
+            ) {
                 showPlayer = false
             }
         } else {
@@ -299,66 +311,56 @@ internal fun OndaviScreen(
             Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
-                    Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xff101014))))) {
+                    Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, OndaviColor.ink)))) {
                         if (connectState.remote != null) {
-                            RemoteConnectMiniPlayer(connect) { devicesOpen = true }
+                            RemoteConnectMiniPlayer(connect) {
+                                if (!devicesOpen) returnToPlayerFromDevices = false
+                                devicesOpen = true
+                            }
                         } else if (controller != null && playback.current != null) {
                             MiniPlayer(controller, playback, loader) { showPlayer = true }
                         }
-                        GlassDivider()
-                        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-                            Tab.entries.filter { it != Tab.Search || canSearch }.forEach { destination ->
-                                NavigationBarItem(
-                                    selected = tab == destination,
-                                    onClick = {
-                                        tab = destination
-                                        collection = null
-                                        openedDownload = null
-                                        catalogPath = emptyList()
-                                        settingsOpen = false
-                                        accountOpen = false
-                                        updatesOpen = false
-                                        devicesOpen = false
-                                        importOpen = false
-                                    },
-                                    icon = { Icon(tabIcons.getValue(destination), null, Modifier.size(22.dp)) },
-                                    label = { Text(destination.name) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
+                        OndaviNavigation(
+                            visibleTabs.map { OndaviDestination(it.name, tabIcons.getValue(it)) },
+                            visibleTabs.indexOf(tab).coerceAtLeast(0)
+                        ) { index ->
+                            tab = visibleTabs[index]
+                            collection = null
+                            openedDownload = null
+                            downloadReturnTab = null
+                            catalogPath = emptyList()
+                            settingsOpen = false
+                            accountOpen = false
+                            updatesOpen = false
+                            devicesOpen = false
+                            returnToPlayerFromDevices = false
+                            importOpen = false
                         }
                     }
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).heightIn(min = 58.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.medium)
+                            .heightIn(min = OndaviSpace.artwork),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OndaviWordmark()
-                        Spacer(Modifier.weight(1f))
-                        OutlinedButton(
-                            onClick = onOpenFile,
-                            enabled = controller != null,
-                            border = BorderStroke(1.dp, GlassEdge),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) { Text("Open audio", style = MaterialTheme.typography.labelLarge) }
-                        IconButton(onClick = {
+                        OndaviWordmark(Modifier.weight(1f))
+                        OndaviIconButton(openAudioIcon, "Open audio", onOpenFile, enabled = controller != null)
+                        OndaviIconButton(accountIcon, "Account", {
+                            devicesOpen = false
+                            returnToPlayerFromDevices = false
+                            accountOpen = true
+                        })
+                        OndaviIconButton(settingsIcon, "Settings", {
                             accountOpen = false
                             updatesOpen = false
                             devicesOpen = false
+                            returnToPlayerFromDevices = false
                             settingsOpen = true
-                        }) {
-                            Icon(settingsIcon, contentDescription = "Settings")
-                        }
+                        })
                     }
-                    GlassDivider(Modifier.padding(horizontal = 22.dp))
+                    GlassDivider(Modifier.padding(horizontal = OndaviSpace.medium))
                     val snapshot = local
                     val opened = collection
                     val catalogEntry = catalogPath.lastOrNull()
@@ -373,17 +375,27 @@ internal fun OndaviScreen(
                             network::setForcedOffline,
                             { accountOpen = true },
                             { updatesOpen = true },
-                            if (authStatus is AndroidAccountStatus.SignedIn) {
-                                { devicesOpen = true }
+                            onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
+                                {
+                                    returnToPlayerFromDevices = false
+                                    devicesOpen = true
+                                }
                             } else null,
-                            Modifier.weight(1f)
+                            onOpenDownloads = if (hasDownloads && snapshot != null) {
+                                {
+                                    val previousTab = tab
+                                    showDownload(null)
+                                    downloadReturnTab = previousTab
+                                }
+                            } else null,
+                            modifier = Modifier.weight(1f)
                         )
-                        visibleProfile == null -> Column(Modifier.weight(1f).padding(20.dp)) {
+                        visibleProfile == null -> Column(Modifier.weight(1f).padding(OndaviSpace.screen)) {
                             if (profile == AccountProfile.Unavailable) {
-                                Text("Couldn’t open your library.")
-                                TextButton(onClick = account::retryProfile) { Text("Retry") }
+                                OndaviMessage("Couldn’t open your library.", "", DiscIcon, error = true,
+                                    actionLabel = "Retry", onAction = account::retryProfile)
                             } else {
-                                Text("Opening your library…")
+                                OndaviSkeleton("Opening your library…")
                             }
                         }
                         importOpen && playlistSources != null && music != null -> key(importPage) {
@@ -516,9 +528,9 @@ internal fun OndaviScreen(
                             onGoOnline = { network.setForcedOffline(false) },
                             modifier = Modifier.weight(1f)
                         )
-                        snapshot == null -> Text("Opening your library…", Modifier.weight(1f).padding(20.dp))
+                        snapshot == null -> OndaviSkeleton("Opening your library…", Modifier.weight(1f).padding(OndaviSpace.screen))
                         tab == Tab.Library -> LibraryIndex(
-                            snapshot, loader, { collection = it }, downloads.supported || offline.groups.isNotEmpty(),
+                            snapshot, loader, { collection = it }, hasDownloads,
                             if (music == null) null else { album ->
                                 if (canSearch) openCatalog(album)
                                 else {
@@ -531,7 +543,9 @@ internal fun OndaviScreen(
                                 }
                             }, { editor = PlaylistEdit() },
                             if (playlistSources == null) null else { { openImport("") } },
-                            Modifier.weight(1f)
+                            onOpenAudio = onOpenFile,
+                            canOpenAudio = controller != null,
+                            modifier = Modifier.weight(1f)
                         )
                         else -> HomeScreen(
                             snapshot, liked, loader, actions, { onPlay(it, quality) },
@@ -539,13 +553,14 @@ internal fun OndaviScreen(
                             {
                                 if (canSearch) tab = Tab.Search else if (controller != null) onOpenFile()
                             },
-                            canSearch, discovery, discoveryFailed, { discoveryAttempt++ }, Modifier.weight(1f)
+                            canSearch, discovery, discoveryFailed, { discoveryAttempt++ }, Modifier.weight(1f),
+                            canOpenAudio = controller != null
                         )
                     }
                     if (playbackStatus != null) {
                         Text(
-                            playbackStatus, Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.error
+                            playbackStatus, Modifier.padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
+                            color = OndaviColor.danger
                         )
                     }
                 }
@@ -581,44 +596,37 @@ internal fun OndaviScreen(
                         tab = Tab.Library
                         collection = id
                         openedDownload = null
+                        downloadReturnTab = null
                         catalogPath = emptyList()
                     }
                 }
             }
         }
         deleting?.let { playlist ->
-            AlertDialog(
-                onDismissRequest = { deleting = null },
-                title = { Text("Delete playlist?") },
-                text = { Text(playlist.name) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        deleting = null
-                        write {
-                            library.deletePlaylist(playlist.id)
-                            if (collection == playlist.id) collection = null
-                        }
-                    }) { Text("Delete") }
+            OndaviActionDialog(
+                "Delete playlist?", { deleting = null }, "Delete",
+                onConfirm = {
+                    deleting = null
+                    write {
+                        library.deletePlaylist(playlist.id)
+                        if (collection == playlist.id) collection = null
+                    }
                 },
-                dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
-            )
+                destructive = true
+            ) { Text(playlist.name, style = OndaviType.body, color = OndaviColor.muted) }
         }
         removingDownload?.let { group ->
-            AlertDialog(
-                onDismissRequest = { removingDownload = null },
-                title = { Text("Remove download?") },
-                text = { Text(group.title) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        removingDownload = null
-                        updateDownloads {
-                            downloads.remove(group)
-                            openedDownload = null
-                        }
-                    }) { Text("Remove") }
+            OndaviActionDialog(
+                "Remove download?", { removingDownload = null }, "Remove",
+                onConfirm = {
+                    removingDownload = null
+                    updateDownloads {
+                        downloads.remove(group)
+                        openedDownload = null
+                    }
                 },
-                dismissButton = { TextButton(onClick = { removingDownload = null }) { Text("Cancel") } }
-            )
+                destructive = true
+            ) { Text(group.title, style = OndaviType.body, color = OndaviColor.muted) }
         }
     }
 }
@@ -634,57 +642,40 @@ private fun PlaylistPicker(
     val matches = remember(playlists, query) {
         playlists.filter { it.name.contains(query.trim(), ignoreCase = true) }
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Add to playlist") },
-        text = {
-            if (playlists.isEmpty()) Text("You haven’t created a playlist yet.")
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search playlists") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
-                )
-                if (matches.isEmpty()) Text("No matching playlists.")
-                else LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(matches, key = LocalPlaylist::id) { playlist ->
-                        ListItem(
-                            modifier = Modifier.clickable { onChoose(playlist) },
-                            headlineContent = { Text(playlist.name) },
-                            supportingContent = { Text(count(playlist.songs.size, "song")) }
-                        )
-                    }
+    OndaviActionDialog("Add to playlist", onClose, "New playlist", onNew) {
+        if (playlists.isEmpty()) {
+            Text("You haven’t created a playlist yet.", style = OndaviType.body, color = OndaviColor.muted)
+        } else {
+            val keyboard = LocalSoftwareKeyboardController.current
+            OndaviSearchField(query, { query = it }, { keyboard?.hide() }, label = "Search playlists")
+            if (matches.isEmpty()) {
+                Text("No matching playlists.", style = OndaviType.body, color = OndaviColor.muted)
+            } else LazyColumn(Modifier.heightIn(max = OndaviSpace.pickerListMax)) {
+                items(matches, key = LocalPlaylist::id) { playlist ->
+                    OndaviMediaRow(
+                        playlist.name, count(playlist.songs.size, "song"), { onChoose(playlist) },
+                        artwork = { OndaviCover(null) }
+                    )
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onNew) { Text("New playlist") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
-    )
+        }
+    }
 }
 
 @Composable
 private fun PlaylistEditor(playlist: LocalPlaylist?, onClose: () -> Unit, onSave: (String) -> Unit) {
     var name by rememberSaveable(playlist?.id) { mutableStateOf(playlist?.name.orEmpty()) }
     val submit = { if (name.isNotBlank()) onSave(name.trim()) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(if (playlist == null) "New playlist" else "Rename playlist") },
-        text = {
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.take(80) },
-                label = { Text("Playlist name") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() })
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = submit, enabled = name.isNotBlank()) {
-                Text(if (playlist == null) "Create" else "Save")
-            }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
-    )
+    OndaviActionDialog(
+        if (playlist == null) "New playlist" else "Rename playlist",
+        onClose, if (playlist == null) "Create" else "Save", submit, enabled = name.isNotBlank()
+    ) {
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.take(80) },
+            label = { Text("Playlist name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            shape = OndaviShape.card,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() })
+        )
+    }
 }

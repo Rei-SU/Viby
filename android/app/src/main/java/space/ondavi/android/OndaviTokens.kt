@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal object OndaviSpace {
+    val none = 0.dp
     val line = 1.dp
     val half = 4.dp
     val small = 8.dp
@@ -33,6 +34,16 @@ internal object OndaviSpace {
     val sliderThumb = 12.dp
     val skeletonLine = 12.dp
     val dialogWidth = 480.dp
+    val playerCoverMax = 384.dp
+    val pickerListMax = 288.dp
+    val notesMaxHeight = 400.dp
+    val railCard = 128.dp
+    val catalogLookupCover = 144.dp
+    val artistCover = 184.dp
+    val libraryCover = 192.dp
+    val songCover = 200.dp
+    val releaseCover = 240.dp
+    val reorderEdge = 64.dp
 }
 
 internal object OndaviShape {
@@ -68,6 +79,8 @@ internal object OndaviColor {
     const val glassArtworkOpacity = 0.42f
     val skeletonHighlight = Color(0xff454551)
     val ambientGlow = Color.White.copy(alpha = 0.065f)
+    val lyricEmphasis = Color.White.copy(alpha = 0.085f)
+    val lyricInactive = Color(0xffc2c2cc)
 
     val material = darkColorScheme(
         primary = accent, onPrimary = ink,
@@ -99,6 +112,7 @@ internal object OndaviType {
     val section = text(23, 28, FontWeight.SemiBold, -0.45f)
     val trackTitle = text(30, 34, FontWeight.Bold, -0.8f)
     val trackArtist = text(17, 24, FontWeight.Normal)
+    val lyric = text(24, 32, FontWeight.SemiBold, -0.35f)
     val row = text(16, 22, FontWeight.Medium)
     val body = text(15, 22, FontWeight.Normal)
     val secondary = text(13, 18, FontWeight.Normal)

@@ -2,9 +2,10 @@ package space.ondavi.android
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,10 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.delay
@@ -52,17 +47,9 @@ internal fun ConnectScreen(connect: ConnectCoordinator, onBack: () -> Unit, modi
     BackHandler { close() }
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OndaviBackButton(onBack = ::close)
-            Text(if (lyricsSong == null) "Connect" else "Lyrics", style = MaterialTheme.typography.titleLarge)
-        }
-        state.error?.let { error ->
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = connect::dismissError) { Text("Dismiss") }
-            }
-        }
         if (lyricsSong != null && lyricsDevice != null) {
+            UtilityHeader("Lyrics", ::close, Modifier.padding(horizontal = OndaviSpace.medium))
+            state.error?.let { ConnectError(it, connect::dismissError, Modifier.padding(horizontal = OndaviSpace.screen)) }
             val context = LocalContext.current
             val track = checkNotNull(lyricsDevice.snapshot.track)
             TrackLyricsScreen(
@@ -76,15 +63,39 @@ internal fun ConnectScreen(connect: ConnectCoordinator, onBack: () -> Unit, modi
             )
         } else {
             val status = state.status.label(state.devices.isEmpty())
-            if (status != null) Text(status, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(start = OndaviSpace.screen, end = OndaviSpace.screen, bottom = OndaviSpace.screen),
+                verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+            ) {
+                item("heading") { UtilityHeader("Connect", ::close) }
+                state.error?.let { error -> item("error") { ConnectError(error, connect::dismissError) } }
+                status?.let { label ->
+                    item("status") {
+                        if (state.status == ConnectStatus.Inactive || state.status == ConnectStatus.Connecting) {
+                            Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)) {
+                                Text(label, style = OndaviType.body, color = OndaviColor.muted)
+                                OndaviSkeleton(label, rows = 2)
+                            }
+                        } else {
+                            UtilityNotice(label, error = state.status == ConnectStatus.Unavailable)
+                        }
+                    }
+                }
                 items(state.devices, key = { it.id }) { device ->
                     ConnectDeviceControls(connect, device, state.busyDeviceId, state.hasLocalTrack,
                         onLyrics = { lyricsDeviceId = device.id })
-                    HorizontalDivider()
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ConnectError(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        UtilityNotice(message, error = true)
+        TextButton(onClick = onDismiss) { Text("Dismiss") }
     }
 }
 
@@ -96,74 +107,84 @@ internal fun RemoteConnectMiniPlayer(connect: ConnectCoordinator, onOpen: () -> 
     val track = device.snapshot.track ?: return
     val context = LocalContext.current
     val loader = remember(context) { ArtworkLoader.get(context) }
-    GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                Modifier.weight(1f).clickable(onClickLabel = "Open remote playback", onClick = onOpen),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Artwork(track.androidArtwork(), loader, Modifier.size(44.dp))
-                Column {
-                    Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(device.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            RemotePlayButton(connect, device)
-            TextButton(onClick = { connect.remoteCommand(device, ConnectAction.Transport.Next) }) { Text("Next") }
-        }
+    val artwork by rememberArtwork(track.androidArtwork(), loader)
+    val playing = device.snapshot.playing
+    OndaviPlaybackBar(
+        track.title, device.name, onOpen,
+        modifier = Modifier.padding(horizontal = OndaviSpace.small, vertical = OndaviSpace.half),
+        artwork = artwork, openLabel = "Open remote playback"
+    ) {
+        OndaviIconButton(
+            if (playing) RemotePause else RemotePlay, if (playing) "Pause" else "Play",
+            { connect.toggleRemotePlayback(device) }
+        )
+        OndaviIconButton(RemoteNext, "Next", { connect.remoteCommand(device, ConnectAction.Transport.Next) })
     }
 }
 
 @Composable
+@OptIn(UnstableApi::class)
 private fun ConnectDeviceControls(
     connect: ConnectCoordinator, device: ConnectDevice, busyDeviceId: String?, hasLocalTrack: Boolean, onLyrics: () -> Unit
 ) {
     val snapshot = device.snapshot
     val track = snapshot.track
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text(device.name, style = MaterialTheme.typography.titleMedium)
-        Text(device.platform, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    UtilityPanel {
+        BrowseSectionTitle(device.name)
+        Text(device.platform, style = OndaviType.secondary, color = OndaviColor.muted)
         if (track != null) {
-            Text(track.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
-            if (track.artist.isNotBlank()) Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (track.durationMs > 0) RemoteSeek(connect, device, track)
-            Row {
-                TextButton(onClick = { connect.remoteCommand(device, ConnectAction.Transport.Previous) }) { Text("Previous") }
-                RemotePlayButton(connect, device)
-                TextButton(onClick = { connect.remoteCommand(device, ConnectAction.Transport.Next) }) { Text("Next") }
-                if (track.toAndroidSong() != null) TextButton(onClick = onLyrics) { Text("Lyrics") }
+            val context = LocalContext.current
+            val loader = remember(context) { ArtworkLoader.get(context) }
+            Row(
+                Modifier.padding(top = OndaviSpace.small),
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.medium), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Artwork(track.androidArtwork(), loader, Modifier.size(OndaviSpace.artwork))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)) {
+                    Text(track.title, style = OndaviType.row)
+                    if (track.artist.isNotBlank()) Text(track.artist, style = OndaviType.secondary, color = OndaviColor.muted)
+                }
             }
+            if (track.durationMs > 0) RemoteSeek(connect, device, track)
+            OndaviTransport(
+                playIcon = if (snapshot.playing) RemotePause else RemotePlay,
+                playLabel = if (snapshot.playing) "Pause" else "Play",
+                onPlayPause = { connect.toggleRemotePlayback(device) },
+                onPrevious = { connect.remoteCommand(device, ConnectAction.Transport.Previous) },
+                onNext = { connect.remoteCommand(device, ConnectAction.Transport.Next) },
+                previousIcon = RemotePrevious, nextIcon = RemoteNext, canSkipNext = true
+            )
+            if (track.toAndroidSong() != null) {
+                OndaviAction("Lyrics", onLyrics, primary = false)
+            }
+            GlassDivider()
         }
         var volume by remember(device.id) { mutableStateOf<Float?>(null) }
-        Text("Volume", style = MaterialTheme.typography.labelLarge)
-        Slider(
+        Text("Volume", style = OndaviType.action)
+        OndaviSlider(
             value = volume ?: snapshot.volume.toFloat(),
-            onValueChange = { volume = it },
-            onValueChangeFinished = {
+            onChange = { volume = it },
+            label = "Volume on ${device.name}",
+            onCommit = {
                 volume?.let { connect.remoteCommand(device, ConnectAction.Volume(it.toDouble())) }
                 volume = null
             }
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (track != null) Button(enabled = busyDeviceId == null, onClick = { connect.playHere(device) }) {
-                Text(if (busyDeviceId == device.id) "Starting…" else "Play here")
+        if (track != null || hasLocalTrack) {
+            GlassDivider()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                if (track != null) OndaviAction(
+                    if (busyDeviceId == device.id) "Starting…" else "Play here",
+                    { connect.playHere(device) }, enabled = busyDeviceId == null
+                )
+                if (hasLocalTrack) OndaviAction("Play on ${device.name}", { connect.moveTo(device) }, primary = false)
             }
-            if (hasLocalTrack) TextButton(onClick = { connect.moveTo(device) }) { Text("Play on ${device.name}") }
         }
     }
 }
 
-@Composable
-private fun RemotePlayButton(connect: ConnectCoordinator, device: ConnectDevice) {
-    val playing = device.snapshot.playing
-    TextButton(onClick = {
-        connect.remoteCommand(device, if (playing) ConnectAction.Transport.Pause else ConnectAction.Transport.Play)
-    }) { Text(if (playing) "Pause" else "Play") }
+private fun ConnectCoordinator.toggleRemotePlayback(device: ConnectDevice) {
+    remoteCommand(device, if (device.snapshot.playing) ConnectAction.Transport.Pause else ConnectAction.Transport.Play)
 }
 
 @Composable
@@ -171,20 +192,26 @@ private fun RemoteSeek(connect: ConnectCoordinator, device: ConnectDevice, track
     val position = rememberConnectPosition(connect, device, 500)
     var target by remember(device.id, track.id) { mutableStateOf<Float?>(null) }
     val visible = target ?: position.toFloat()
-    Slider(
+    OndaviSlider(
         value = visible.coerceIn(0f, track.durationMs.toFloat()),
-        onValueChange = { target = it },
-        onValueChangeFinished = {
+        onChange = { target = it },
+        label = "Seek on ${device.name}",
+        onCommit = {
             target?.let { connect.remoteCommand(device, ConnectAction.Seek(track.id, it.roundToLong())) }
             target = null
         },
-        valueRange = 0f..track.durationMs.toFloat()
+        range = 0f..track.durationMs.toFloat()
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(connectTime(visible.roundToLong()), style = MaterialTheme.typography.labelMedium)
-        Text(connectTime(track.durationMs), style = MaterialTheme.typography.labelMedium)
+        Text(connectTime(visible.roundToLong()), style = OndaviType.caption, color = OndaviColor.muted)
+        Text(connectTime(track.durationMs), style = OndaviType.caption, color = OndaviColor.muted)
     }
 }
+
+private val RemotePlay = playerIcon("Play", "M7 4.5l12 7.5-12 7.5v-15z")
+private val RemotePause = playerIcon("Pause", "M7 4h3.6v16H7zM13.4 4H17v16h-3.6z")
+private val RemotePrevious = playerIcon("Previous", "M6 5v14M18 5l-9 7 9 7V5z")
+private val RemoteNext = playerIcon("Next", "M18 5v14M6 5l9 7-9 7V5z")
 
 @Composable
 private fun rememberConnectPosition(connect: ConnectCoordinator, device: ConnectDevice, intervalMs: Long): Long {

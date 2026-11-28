@@ -5,16 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,10 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,87 +76,94 @@ internal fun AndroidUpdatesScreen(onBack: () -> Unit, modifier: Modifier = Modif
     }
 
     Column(modifier.verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OndaviBackButton(onBack, Modifier.padding(horizontal = 10.dp))
-            Text("Android updates", style = MaterialTheme.typography.headlineSmall)
-        }
+        UtilityHeader("Android updates", onBack, Modifier.padding(horizontal = OndaviSpace.medium))
         Column(
-            Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxWidth().padding(start = OndaviSpace.screen, end = OndaviSpace.screen, bottom = OndaviSpace.screen),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
         ) {
-            Text("Installed version ${BuildConfig.VERSION_NAME}")
-            if (!BuildConfig.DEBUG) {
-                Button(
-                    enabled = operation == null && !offline,
-                    onClick = {
-                        checked = false
-                        runUpdate("Checking for updates…") {
-                            val available = client.findUpdate()
-                            if (available != apk?.release) {
-                                apk = null
-                                needsPermission = false
+            UtilityPanel {
+                Text("Installed version ${BuildConfig.VERSION_NAME}", style = OndaviType.row)
+                if (!BuildConfig.DEBUG) {
+                    if (offline) UtilityNotice("Turn off Offline mode to check for or download an update.")
+                    OndaviAction(
+                        "Check for updates",
+                        enabled = operation == null && !offline,
+                        primary = release == null,
+                        onClick = {
+                            checked = false
+                            runUpdate("Checking for updates…") {
+                                val available = client.findUpdate()
+                                if (available != apk?.release) {
+                                    apk = null
+                                    needsPermission = false
+                                }
+                                release = available
+                                checked = true
                             }
-                            release = available
-                            checked = true
                         }
+                    )
+                    operation?.let { status ->
+                        Text(status, style = OndaviType.body)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
-                ) { Text("Check for updates") }
-                if (offline) Text("Turn off Offline mode to check for or download an update.")
-                operation?.let { status ->
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(status)
+                    error?.let { UtilityNotice(it, error = true) }
+                    if (checked && release == null) UtilityNotice("Ondavi is up to date.")
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (checked && release == null) Text("Ondavi is up to date.")
-
+            }
+            if (!BuildConfig.DEBUG) {
                 release?.let { available ->
-                    Text("Version ${available.version.name} is available.")
-                    TextButton(
-                        enabled = !offline,
-                        onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse(available.page))) }
-                    ) {
-                        Text("Open release on GitHub")
-                    }
-                    val ready = apk
-                    if (ready == null) {
-                        Button(
-                            enabled = operation == null && !offline,
-                            onClick = { runUpdate("Downloading and verifying update…") { apk = client.download(available) } }
-                        ) { Text("Download update") }
-                    } else {
-                        if (needsPermission) Text("Allow Ondavi to install updates in Android Settings, then tap Install update again.")
-                        Button(
-                            enabled = operation == null,
-                            onClick = {
-                                runUpdate("Opening Android installer…") {
-                                    if (client.canInstallUpdates()) {
-                                        needsPermission = false
-                                        val install = try {
-                                            client.installIntent(ready)
-                                        } catch (failure: IOException) {
-                                            apk = null
-                                            throw failure
+                    UtilityPanel {
+                        BrowseSectionTitle("Version ${available.version.name} is available.")
+                        val ready = apk
+                        if (ready == null) {
+                            OndaviAction(
+                                "Download update",
+                                enabled = operation == null && !offline,
+                                onClick = { runUpdate("Downloading and verifying update…") { apk = client.download(available) } }
+                            )
+                        } else {
+                            if (needsPermission) UtilityNotice(
+                                "Allow Ondavi to install updates in Android Settings, then tap Install update again."
+                            )
+                            OndaviAction(
+                                "Install update",
+                                enabled = operation == null,
+                                onClick = {
+                                    runUpdate("Opening Android installer…") {
+                                        if (client.canInstallUpdates()) {
+                                            needsPermission = false
+                                            val install = try {
+                                                client.installIntent(ready)
+                                            } catch (failure: IOException) {
+                                                apk = null
+                                                throw failure
+                                            }
+                                            open(install)
+                                        } else {
+                                            needsPermission = true
+                                            open(client.allowUpdatesIntent())
                                         }
-                                        open(install)
-                                    } else {
-                                        needsPermission = true
-                                        open(client.allowUpdatesIntent())
                                     }
                                 }
-                            }
-                        ) { Text("Install update") }
+                            )
+                        }
+                        TextButton(
+                            enabled = !offline,
+                            onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse(available.page))) }
+                        ) { Text("Open release on GitHub") }
                     }
                 }
             }
-            TextButton(onClick = { showHistory = !showHistory }) {
-                Text(if (showHistory) "Hide release history" else "What's New")
-            }
+            OndaviAction(
+                if (showHistory) "Hide release history" else "What's New",
+                { showHistory = !showHistory }, primary = false
+            )
             if (showHistory) {
                 val entries = history
                 when {
-                    entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    entries.isEmpty() -> Text("No Android release notes are available.")
-                    else -> AndroidNotesContent(entries)
+                    entries == null -> OndaviSkeleton("Loading Android release notes", rows = 2)
+                    entries.isEmpty() -> UtilityNotice("No Android release notes are available.")
+                    else -> UtilityPanel { AndroidNotesContent(entries) }
                 }
             }
         }
@@ -184,36 +185,39 @@ internal fun AndroidWhatsNewPrompt() {
         entries = emptyList()
     }
 
-    AlertDialog(
-        onDismissRequest = ::acknowledge,
-        title = { Text("What's New") },
-        text = {
+    OndaviModal("What's New", ::acknowledge) {
+        Column(
+            Modifier.fillMaxWidth().padding(OndaviSpace.screen),
+            verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+        ) {
+            BrowseSectionTitle("What's New")
             Column(
-                Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.weight(1f, fill = false).heightIn(max = OndaviSpace.notesMaxHeight).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
             ) {
                 AndroidNotesContent(entries.take(PROMPT_VERSION_LIMIT))
                 val earlier = entries.size - PROMPT_VERSION_LIMIT
                 if (earlier > 0) {
                     val versions = if (earlier == 1) "release" else "releases"
-                    Text("$earlier earlier $versions in Settings under Android updates.")
+                    Text("$earlier earlier $versions in Settings under Android updates.", style = OndaviType.secondary, color = OndaviColor.muted)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = ::acknowledge) { Text("Done") } }
-    )
+            OndaviAction("Done", ::acknowledge)
+        }
+    }
 }
 
 @Composable
 private fun AndroidNotesContent(entries: List<AndroidReleaseNotes>, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        entries.forEach { entry ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Version ${entry.version.name}", style = MaterialTheme.typography.titleMedium)
-                if (entry.date.isNotBlank()) Text(entry.date, style = MaterialTheme.typography.bodySmall)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)) {
+        entries.forEachIndexed { index, entry ->
+            if (index > 0) GlassDivider()
+            Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                BrowseSectionTitle("Version ${entry.version.name}")
+                if (entry.date.isNotBlank()) Text(entry.date, style = OndaviType.secondary, color = OndaviColor.muted)
                 entry.sections.forEach { section ->
-                    Text(section.title, style = MaterialTheme.typography.titleSmall)
-                    section.items.forEach { item -> Text("• $item") }
+                    Text(section.title, style = OndaviType.row)
+                    section.items.forEach { item -> Text("• $item", style = OndaviType.body) }
                 }
             }
         }

@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 internal class QueueReorder(val list: LazyListState, private val edgePx: Float) {
@@ -87,7 +86,7 @@ private val gripIcon = playerIcon("Drag to reorder", "M8 6h1m6 0h1M8 12h1m6 0h1M
 
 @Composable
 internal fun rememberQueueReorder(list: LazyListState, move: (String, String) -> Unit): QueueReorder {
-    val edgePx = with(LocalDensity.current) { 64.dp.toPx() }
+    val edgePx = with(LocalDensity.current) { OndaviSpace.reorderEdge.toPx() }
     val state = remember(list, edgePx) { QueueReorder(list, edgePx) }
     val currentMove by rememberUpdatedState(move)
     LaunchedEffect(state.draggedKey) {
@@ -107,7 +106,7 @@ internal fun rememberQueueReorder(list: LazyListState, move: (String, String) ->
 internal fun QueueDragHandle(key: String, state: QueueReorder, move: (String, String) -> Unit) {
     val currentMove by rememberUpdatedState(move)
     Box(
-        Modifier.size(44.dp).pointerInput(key, state) {
+        Modifier.size(OndaviSpace.touch).pointerInput(key, state) {
             detectDragGestures(
                 onDragStart = { state.begin(key) },
                 onDragEnd = state::finish,
@@ -120,7 +119,7 @@ internal fun QueueDragHandle(key: String, state: QueueReorder, move: (String, St
     ) {
         Icon(
             gripIcon, contentDescription = "Drag to reorder",
-            modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
+            modifier = Modifier.size(OndaviSpace.icon), tint = OndaviColor.muted
         )
     }
 }

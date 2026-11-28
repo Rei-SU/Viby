@@ -1,5 +1,7 @@
 package space.ondavi.android
 
+import android.graphics.Bitmap
+import android.net.Uri
 import android.text.format.DateUtils
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -7,34 +9,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import java.time.Instant
@@ -87,7 +101,7 @@ internal fun FavoriteButton(liked: Boolean, onClick: () -> Unit) {
             if (liked) filledHeart else emptyHeart,
             contentDescription = if (liked) "Unlike song" else "Like song",
             tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(23.dp)
+            modifier = Modifier.size(OndaviSpace.icon)
         )
     }
 }
@@ -106,93 +120,118 @@ internal fun SongRow(
     onMoveDown: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     linkTitle: Boolean = true,
-    highlighted: Boolean = false
+    highlighted: Boolean = false,
+    secondaryDetail: String? = null
 ) {
     val playable = actions.playable(song)
-    val details = if (actions.downloads.saved(song)) {
-        listOf(subtitle, "Downloaded").filter(String::isNotBlank).joinToString(" · ")
-    } else subtitle
-    val canLinkCredits = actions.openCatalog != null && song.metadata.artists.isNotEmpty() &&
-        (subtitle == song.artist || subtitle.startsWith("${song.artist} · "))
     ListItem(
-        modifier = Modifier.clickable(enabled = playable, onClickLabel = "Play ${song.title}", onClick = onPlay),
+        modifier = Modifier.clip(OndaviShape.artwork)
+            .clickable(enabled = playable, onClickLabel = "Play ${song.title}", onClick = onPlay),
         colors = ListItemDefaults.colors(
             containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
         ),
         leadingContent = {
             if (trackNumber == null) {
-                Artwork(song.artwork, loader, Modifier.size(44.dp))
+                LibraryCover(song.artwork, loader, Modifier.size(OndaviSpace.artwork))
             } else {
                 Text(
                     trackNumber.toString(),
-                    Modifier.width(24.dp),
+                    Modifier.width(OndaviSpace.screen),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium
                 )
             }
         },
-        headlineContent = { SongTitle(song, actions.openTrackTarget.takeIf { linkTitle }) },
-        supportingContent = details.takeIf(String::isNotBlank)?.let { label ->
-            {
-                if (canLinkCredits) {
-                    val suffix = label.removePrefix(song.artist).removePrefix(" · ")
-                    ArtistCredits(song.artist, song.metadata.artists, actions.openCatalog, maxLines = 1, suffix = suffix)
-                } else Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        headlineContent = { SongTitle(song, actions.openTrackTarget.takeIf { linkTitle }, style = OndaviType.row) },
+        supportingContent = {
+            SongSubtitle(song, subtitle, actions)
+            if (secondaryDetail != null) Text(secondaryDetail, color = OndaviColor.muted, style = OndaviType.secondary)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FavoriteButton(liked) { actions.toggleFavorite(song) }
-                TrackMenu { close ->
-                    DropdownMenuItem(text = { Text("Play") }, enabled = playable, onClick = {
-                        close()
-                        onPlay()
-                    })
-                    DropdownMenuItem(
-                        text = { Text("Play next") }, enabled = playable, onClick = {
-                            close()
-                            actions.enqueue(song, true)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Add to queue") }, enabled = playable, onClick = {
-                            close()
-                            actions.enqueue(song, false)
-                        }
-                    )
-                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
-                        close()
-                        actions.addToPlaylist(song)
-                    })
-                    DownloadSongMenu(song, actions.downloads, close)
-                    TrackNavigationMenu(song, actions.openCatalog, close, actions.startRadio)
-                    if (onMoveUp != null) DropdownMenuItem(text = { Text("Move up") }, onClick = {
-                        close()
-                        onMoveUp()
-                    })
-                    if (onMoveDown != null) DropdownMenuItem(text = { Text("Move down") }, onClick = {
-                        close()
-                        onMoveDown()
-                    })
-                    if (onRemove != null) DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
-                        close()
-                        onRemove()
-                    })
-                }
+                SongMenu(song, playable, actions, onPlay, onMoveUp, onMoveDown, onRemove)
             }
         }
     )
 }
 
 @Composable
-internal fun SongTitle(song: Song, open: ((Song) -> Unit)?) {
+private fun SongMenu(
+    song: Song,
+    playable: Boolean,
+    actions: LibraryActions,
+    onPlay: () -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
+) {
+    TrackMenu { close ->
+        DropdownMenuItem(text = { Text("Play") }, enabled = playable, onClick = {
+            close()
+            onPlay()
+        })
+        DropdownMenuItem(text = { Text("Play next") }, enabled = playable, onClick = {
+            close()
+            actions.enqueue(song, true)
+        })
+        DropdownMenuItem(text = { Text("Add to queue") }, enabled = playable, onClick = {
+            close()
+            actions.enqueue(song, false)
+        })
+        DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+            close()
+            actions.addToPlaylist(song)
+        })
+        DownloadSongMenu(song, actions.downloads, close)
+        TrackNavigationMenu(song, actions.openCatalog, close, actions.startRadio)
+        if (onMoveUp != null) DropdownMenuItem(text = { Text("Move up") }, onClick = {
+            close()
+            onMoveUp()
+        })
+        if (onMoveDown != null) DropdownMenuItem(text = { Text("Move down") }, onClick = {
+            close()
+            onMoveDown()
+        })
+        if (onRemove != null) DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
+            close()
+            onRemove()
+        })
+    }
+}
+
+@Composable
+private fun SongSubtitle(song: Song, subtitle: String, actions: LibraryActions) {
+    val detail = if (actions.downloads.saved(song)) {
+        listOf(subtitle, "Downloaded").filter(String::isNotBlank).joinToString(" · ")
+    } else subtitle
+    if (actions.openCatalog != null && song.metadata.artists.isNotEmpty() &&
+        (subtitle == song.artist || subtitle.startsWith("${song.artist} · "))
+    ) {
+        val suffix = detail.removePrefix(song.artist).removePrefix(" · ")
+        ProvideTextStyle(OndaviType.secondary) {
+            ArtistCredits(song.artist, song.metadata.artists, actions.openCatalog, maxLines = 1, suffix = suffix)
+        }
+    } else if (detail.isNotBlank()) {
+        Text(detail, color = OndaviColor.muted, style = OndaviType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun SongTitle(
+    song: Song,
+    open: ((Song) -> Unit)?,
+    style: TextStyle = LocalTextStyle.current,
+    maxLines: Int = 2
+) {
     Text(
         song.title,
         modifier = if (open != null && catalogSongId.matches(song.id)) {
             Modifier.clickable(onClickLabel = "Open release for ${song.title}") { open(song) }
         } else Modifier,
-        maxLines = 2,
+        style = style,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
     )
 }
@@ -212,12 +251,74 @@ internal fun HomeScreen(
     discovery: DiscoveryHome?,
     discoveryFailed: Boolean,
     retryDiscovery: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canOpenAudio: Boolean = true
 ) {
-    val recent = library.history.distinctBy { it.song.id }.take(4)
+    val recent = library.history.distinctBy { it.song.id }.take(4).map(ListeningEntry::song)
+    val shelves = discovery?.shelves.orEmpty().filter { it.entries.isNotEmpty() }
+    val side = Modifier.padding(horizontal = OndaviSpace.screen)
+    LazyColumn(
+        modifier,
+        contentPadding = PaddingValues(vertical = OndaviSpace.medium),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.screen)
+    ) {
+        item("home-title") {
+            LibraryDestinationHeading("Home", onFindMusic.takeUnless { canSearch }, canOpenAudio)
+        }
+        item("recent") {
+            if (recent.isEmpty()) {
+                Column(side, verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                    BrowseSectionTitle("Recently played")
+                    Text("Your recent plays will show up here.", color = OndaviColor.muted, style = OndaviType.body)
+                    if (canSearch) OndaviAction("Find music", onFindMusic)
+                }
+            } else {
+                SongArtworkShelf(
+                    "Recently played", recent, favorites, loader, actions,
+                    onPlay = { index -> onPlay(recent[index]) },
+                    headingAction = { TextButton(onClick = { onOpenCollection(LISTENING_HISTORY) }) { Text("View all") } }
+                )
+            }
+        }
+        shelves.firstOrNull()?.let { lead ->
+            item("discovery-lead") {
+                DiscoveryRail(lead, loader, onOpen = { actions.openCatalog?.invoke(it) }, onPlay = onPlayShelf,
+                    horizontalPadding = OndaviSpace.screen)
+            }
+        }
+        item("week") { WeeklyListening(library.history, actions.openCatalog, side) }
+        item("liked") {
+            Box(side.fillMaxWidth().background(OndaviColor.raised, OndaviShape.card)) {
+                CollectionLink("Liked Songs", count(library.favorites.size, "song"), emptyHeart) {
+                    onOpenCollection(LIKED_SONGS)
+                }
+            }
+        }
+        if (canSearch && discovery == null) item("discovery-status") {
+            if (discoveryFailed) {
+                Row(side, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Couldn’t load discovery.", Modifier.weight(1f), color = OndaviColor.muted, style = OndaviType.body)
+                    TextButton(onClick = retryDiscovery) { Text("Retry") }
+                }
+            } else OndaviSkeleton("Loading discovery", side, rows = 1)
+        }
+        if (discovery != null && discovery.moods.isNotEmpty()) item("moods") {
+            Box(side) { MoodRail(discovery.moods) { actions.openCatalog?.invoke(it) } }
+        }
+        shelves.drop(1).forEachIndexed { index, shelf ->
+            item("discovery-$index") {
+                DiscoveryRail(shelf, loader, onOpen = { actions.openCatalog?.invoke(it) }, onPlay = onPlayShelf,
+                    horizontalPadding = OndaviSpace.screen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyListening(history: List<ListeningEntry>, openCatalog: ((CatalogEntry) -> Unit)?, modifier: Modifier) {
     val now = System.currentTimeMillis()
     val sevenDays = now - 7 * 24 * 60 * 60 * 1_000L
-    val weekly = library.history.filter { it.playedAt in sevenDays until now }
+    val weekly = history.filter { it.playedAt in sevenDays until now }
     val tracks = weekly.map { it.song.id }.distinct().size
     val artists = weekly.filter { it.song.artist.isNotBlank() || it.song.metadata.artists.isNotEmpty() }
         .groupBy { it.song.metadata.artists.firstOrNull()?.title ?: it.song.artist }
@@ -229,105 +330,44 @@ internal fun HomeScreen(
         .values.maxWithOrNull(compareBy<List<ListeningEntry>> { it.sumOf(ListeningEntry::summarySeconds) }.thenBy { it.size })
         ?.firstOrNull()?.let { dayFormatter.format(Instant.ofEpochMilli(it.playedAt)) }
     val listening = weekly.sumOf(ListeningEntry::summarySeconds) * 1_000L
-    LazyColumn(
-        modifier,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Column(
+        modifier.fillMaxWidth().background(OndaviColor.raised, OndaviShape.card).padding(OndaviSpace.medium),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
     ) {
-        item("home-title") {
-            Text("Home", style = MaterialTheme.typography.headlineLarge)
+        BrowseSectionTitle("Last 7 days")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+            ListeningStat(weekly.size.toString(), "Plays", Modifier.weight(1f))
+            ListeningStat(tracks.toString(), "Tracks", Modifier.weight(1f))
+            ListeningStat(if (listening > 0) elapsed(listening) else "—", "Listening time", Modifier.weight(1.5f))
         }
-        item("recent") {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(bottom = 8.dp)) {
+        if (artists.isNotEmpty()) {
+            GlassDivider()
+            Column {
+                Text("Top artists", style = OndaviType.row)
+                artists.forEach { (name, plays) ->
+                    val artist = plays.firstNotNullOfOrNull { it.song.metadata.artists.firstOrNull() }
+                    val link = if (artist != null && openCatalog != null) {
+                        Modifier.heightIn(min = OndaviSpace.touch).clickable(onClickLabel = "Open $name") {
+                            openCatalog(artist.entry(CatalogKind.Artist))
+                        }
+                    } else Modifier.padding(vertical = OndaviSpace.half)
+                    val amount = plays.sumOf(ListeningEntry::summarySeconds) * 1_000L
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 10.dp),
+                        link.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Recently played", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                        if (recent.isNotEmpty()) {
-                            TextButton(onClick = { onOpenCollection(LISTENING_HISTORY) }) { Text("View all") }
-                        }
-                    }
-                    if (recent.isEmpty()) {
-                        Column(
-                            Modifier.padding(start = 18.dp, top = 10.dp, end = 18.dp, bottom = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text("Your recent plays will show up here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = onFindMusic) { Text(if (canSearch) "Find music" else "Open audio") }
-                        }
-                    } else {
-                        recent.forEach { entry ->
-                            SongRow(entry.song, entry.song.id in favorites, loader, actions, { onPlay(entry.song) })
-                        }
+                        Text(name, Modifier.weight(1f), style = OndaviType.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(if (amount > 0) "${count(plays.size, "play")} · ${elapsed(amount)}" else count(plays.size, "play"),
+                            style = OndaviType.secondary, color = OndaviColor.muted, textAlign = TextAlign.End)
                     }
                 }
             }
         }
-        item("week") {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Last 7 days", style = MaterialTheme.typography.titleLarge)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ListeningStat(weekly.size.toString(), "Plays", Modifier.weight(1f))
-                        ListeningStat(tracks.toString(), "Tracks", Modifier.weight(1f))
-                        ListeningStat(if (listening > 0) elapsed(listening) else "—", "Listening time", Modifier.weight(1.5f))
-                    }
-                    if (artists.isNotEmpty()) {
-                        GlassDivider()
-                        Text("Top artists", style = MaterialTheme.typography.titleMedium)
-                        artists.forEach { (name, plays) ->
-                            val artist = plays.firstNotNullOfOrNull { it.song.metadata.artists.firstOrNull() }
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    name, Modifier.weight(1f).then(
-                                        if (artist != null && actions.openCatalog != null) Modifier.clickable {
-                                            actions.openCatalog.invoke(artist.entry(CatalogKind.Artist))
-                                        } else Modifier
-                                    ), maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                                val amount = plays.sumOf(ListeningEntry::summarySeconds) * 1_000L
-                                Text(
-                                    if (amount > 0) "${count(plays.size, "play")} · ${elapsed(amount)}"
-                                    else count(plays.size, "play"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    if (busiestDay != null) {
-                        GlassDivider()
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Most active day", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(busiestDay)
-                        }
-                    }
-                }
-            }
-        }
-        item("liked") {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                CollectionLink("Liked Songs", count(library.favorites.size, "song"), emptyHeart) { onOpenCollection(LIKED_SONGS) }
-            }
-        }
-        if (canSearch && discovery == null) item("discovery-status") {
-            if (discoveryFailed) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Couldn’t load discovery.", Modifier.weight(1f))
-                TextButton(onClick = retryDiscovery) { Text("Retry") }
-            } else LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        if (discovery != null && discovery.moods.isNotEmpty()) item("moods") {
-            MoodRail(discovery.moods) { actions.openCatalog?.invoke(it) }
-        }
-        discovery?.shelves?.forEachIndexed { index, shelf ->
-            item("discovery-$index") {
-                DiscoveryRail(shelf, loader, onOpen = { actions.openCatalog?.invoke(it) }, onPlay = onPlayShelf)
+        if (busiestDay != null) {
+            GlassDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                Text("Most active day", Modifier.weight(1f), color = OndaviColor.muted, style = OndaviType.body)
+                Text(busiestDay, style = OndaviType.row, textAlign = TextAlign.End)
             }
         }
     }
@@ -336,8 +376,8 @@ internal fun HomeScreen(
 @Composable
 private fun ListeningStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+        Text(value, style = OndaviType.section)
+        Text(label, color = OndaviColor.muted, style = OndaviType.secondary)
     }
 }
 
@@ -351,18 +391,27 @@ internal fun LibraryIndex(
     onOpenAlbum: ((CatalogEntry) -> Unit)?,
     onCreatePlaylist: () -> Unit,
     onImportPlaylist: (() -> Unit)?,
+    onOpenAudio: () -> Unit,
+    canOpenAudio: Boolean,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 10.dp)) {
-        item("heading") {
-            Text("Library", Modifier.padding(horizontal = 20.dp, vertical = 18.dp), style = MaterialTheme.typography.headlineLarge)
-            GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Column {
-                    CollectionLink("Liked Songs", count(library.favorites.size, "song"), emptyHeart) { onOpenCollection(LIKED_SONGS) }
-                    GlassDivider(Modifier.padding(horizontal = 16.dp))
-                    CollectionLink("Listening History", count(library.history.size, "play"), HistoryIcon) { onOpenCollection(LISTENING_HISTORY) }
+    val side = Modifier.padding(horizontal = OndaviSpace.screen)
+    LazyColumn(modifier, contentPadding = PaddingValues(vertical = OndaviSpace.medium),
+        verticalArrangement = Arrangement.spacedBy(OndaviSpace.screen)
+    ) {
+        item("shortcuts") {
+            Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)) {
+                LibraryDestinationHeading("Library", onOpenAudio, canOpenAudio)
+                Column(side.fillMaxWidth().clip(OndaviShape.card).background(OndaviColor.raised)) {
+                    CollectionLink("Liked Songs", count(library.favorites.size, "song"), emptyHeart) {
+                        onOpenCollection(LIKED_SONGS)
+                    }
+                    GlassDivider(Modifier.padding(horizontal = OndaviSpace.medium))
+                    CollectionLink("Listening History", count(library.history.size, "play"), HistoryIcon) {
+                        onOpenCollection(LISTENING_HISTORY)
+                    }
                     if (showDownloads) {
-                        GlassDivider(Modifier.padding(horizontal = 16.dp))
+                        GlassDivider(Modifier.padding(horizontal = OndaviSpace.medium))
                         CollectionLink("Downloads", "Listen offline", DownloadIcon) { onOpenCollection(DOWNLOADS) }
                     }
                 }
@@ -370,40 +419,36 @@ internal fun LibraryIndex(
         }
         if (onOpenAlbum != null) {
             item("albums") {
-                Text("Saved albums", Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 6.dp), style = MaterialTheme.typography.titleLarge)
-                if (library.albums.isEmpty()) {
-                    Text(
-                        "Save an album from Search to find it here.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                    BrowseSectionTitle("Saved albums", side)
+                    if (library.albums.isEmpty()) {
+                        Text("Save an album from Search to find it here.", side, color = OndaviColor.muted, style = OndaviType.body)
+                    } else LibraryArtworkRail {
+                        items(library.albums, key = CatalogEntry::id) { album ->
+                            LibraryArtworkCard(album.title, album.subtitle, album.artwork, loader, onOpen = { onOpenAlbum(album) })
+                        }
+                    }
                 }
-            }
-            items(library.albums, key = { "album-${it.id}" }) { album ->
-                CatalogRow(album, loader) { onOpenAlbum(album) }
             }
         }
         item("playlists") {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Playlists", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onCreatePlaylist) { Text("New playlist") }
-            }
-            if (library.playlists.isEmpty()) {
-                Text(
-                    "Create a playlist to collect songs.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            if (onImportPlaylist != null) {
-                TextButton(onClick = onImportPlaylist, modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text("Import playlist")
+            Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                BrowseSectionTitle("Playlists", side)
+                FlowRow(side, horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+                    OndaviAction("New playlist", onCreatePlaylist, primary = false)
+                    if (onImportPlaylist != null) OndaviAction("Import playlist", onImportPlaylist, primary = false)
+                }
+                if (library.playlists.isEmpty()) {
+                    Text("Create a playlist to collect songs.", side, color = OndaviColor.muted, style = OndaviType.body)
+                } else LibraryArtworkRail {
+                    items(library.playlists, key = LocalPlaylist::id) { playlist ->
+                        LibraryArtworkCard(
+                            playlist.name, count(playlist.songs.size, "song"), playlist.songs.coverArt(), loader,
+                            onOpen = { onOpenCollection(playlist.id) }, placeholder = PlaylistIcon
+                        )
+                    }
                 }
             }
-        }
-        items(library.playlists, key = LocalPlaylist::id) { playlist ->
-            CollectionLink(playlist.name, count(playlist.songs.size, "song")) { onOpenCollection(playlist.id) }
         }
     }
 }
@@ -436,10 +481,20 @@ internal fun LibraryCollection(
         LISTENING_HISTORY -> library.history.map(ListeningEntry::song)
         else -> playlist?.songs.orEmpty()
     }
+    val coverArt = songs.coverArt()
+    val placeholder = when (id) {
+        LIKED_SONGS -> emptyHeart
+        LISTENING_HISTORY -> HistoryIcon
+        else -> PlaylistIcon
+    }
+    val side = Modifier.padding(horizontal = OndaviSpace.screen)
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            OndaviBackButton(onBack)
-            Text(title, Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.headlineSmall)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.medium),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OndaviBackButton(onBack, Modifier.heightIn(min = OndaviSpace.touch))
             if (playlist != null || (!isHistory && songs.isNotEmpty())) TrackMenu { close ->
                 if (songs.isNotEmpty()) CollectionQueueActions(songs, actions, close, includeQueue = true)
                 if (playlist != null) {
@@ -454,51 +509,149 @@ internal fun LibraryCollection(
                 }
             }
         }
-        if (songs.isEmpty()) {
-            val message = when (id) {
-                LIKED_SONGS -> "Like a song from Search or Now Playing to keep it here."
-                LISTENING_HISTORY -> "Your plays will appear here."
-                else -> "Use a song’s menu to add it to this playlist."
-            }
-            Text(message, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-        } else {
-            if (!isHistory) Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val playable = songs.any(actions.playable)
-                Button(enabled = playable, onClick = { onPlay(songs, 0, false) }) { Text("Play all") }
-                OutlinedButton(enabled = playable, onClick = { onPlay(songs, 0, true) }) { Text("Shuffle") }
-            }
-            if (playlist != null || id == LIKED_SONGS) {
-                val offline = actions.downloads
-                Row(Modifier.padding(horizontal = 20.dp)) {
-                    CollectionDownloadButton(
-                        DownloadGroup(
-                            DownloadKind.LocalPlaylist, id, title, "",
-                            songs.firstOrNull()?.artwork, offline.quality, songs
-                        ),
-                        offline, if (id == LIKED_SONGS) "Download Liked Songs" else "Download playlist"
-                    )
+        LazyColumn(contentPadding = PaddingValues(bottom = OndaviSpace.medium)) {
+            item("collection-heading") {
+                val cover by rememberArtwork(coverArt, loader)
+                Box(Modifier.fillMaxWidth()) {
+                    OndaviArtworkWash(cover, Modifier.matchParentSize())
+                    Column(
+                        Modifier.fillMaxWidth().padding(OndaviSpace.screen),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+                    ) {
+                        LibraryCover(cover, Modifier.widthIn(max = OndaviSpace.libraryCover).fillMaxWidth().aspectRatio(1f), placeholder)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(title, Modifier.semantics { heading() }, style = OndaviType.trackTitle, textAlign = TextAlign.Center)
+                            Text(count(songs.size, if (isHistory) "play" else "song"), color = OndaviColor.muted,
+                                style = OndaviType.body, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 10.dp)) {
-                items(songs.size, key = { if (isHistory) library.history[it].id else songs[it].id }) { index ->
-                    val song = songs[index]
-                    val subtitle = if (isHistory) {
-                        val relative = DateUtils.getRelativeTimeSpanString(
-                            library.history[index].playedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
-                        ).toString()
-                        listOf(song.artist, relative).filter(String::isNotBlank).joinToString(" · ")
-                    } else song.artist
-                    SongRow(
-                        song, song.id in favorites, loader, actions,
-                        onPlay = { if (isHistory) onPlay(listOf(song), 0, false) else onPlay(songs, index, false) },
-                        subtitle = subtitle,
-                        onMoveUp = if (playlist != null && index > 0) ({ onMove(song.id, -1) }) else null,
-                        onMoveDown = if (playlist != null && index < songs.lastIndex) ({ onMove(song.id, 1) }) else null,
-                        onRemove = if (playlist == null) null else ({ onRemove(song.id) })
+            if (songs.isEmpty()) item("collection-empty") {
+                val message = when (id) {
+                    LIKED_SONGS -> "Like a song from Search or Now Playing to keep it here."
+                    LISTENING_HISTORY -> "Your plays will appear here."
+                    else -> "Use a song’s menu to add it to this playlist."
+                }
+                Text(message, side.padding(vertical = OndaviSpace.medium), color = OndaviColor.muted, style = OndaviType.body)
+            }
+            if (!isHistory && songs.isNotEmpty()) item("collection-actions") {
+                FlowRow(
+                    side.fillMaxWidth().padding(bottom = OndaviSpace.medium),
+                    horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+                ) {
+                    val playable = songs.any(actions.playable)
+                    OndaviAction("Play all", { onPlay(songs, 0, false) }, enabled = playable)
+                    OndaviAction("Shuffle", { onPlay(songs, 0, true) }, primary = false, enabled = playable)
+                    if (playlist != null || id == LIKED_SONGS) {
+                        val offline = actions.downloads
+                        CollectionDownloadButton(
+                            DownloadGroup(
+                                DownloadKind.LocalPlaylist, id, title, "",
+                                songs.firstOrNull()?.artwork, offline.quality, songs
+                            ), offline, if (id == LIKED_SONGS) "Download Liked Songs" else "Download playlist"
+                        )
+                    }
+                }
+            }
+            itemsIndexed(songs, key = { index, song -> "collection-track-${if (isHistory) library.history[index].id else song.id}" }) { index, song ->
+                val playedAt = if (isHistory) DateUtils.getRelativeTimeSpanString(
+                    library.history[index].playedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                ).toString() else null
+                SongRow(
+                    song, song.id in favorites, loader, actions,
+                    onPlay = { if (isHistory) onPlay(listOf(song), 0, false) else onPlay(songs, index, false) },
+                    onMoveUp = if (playlist != null && index > 0) ({ onMove(song.id, -1) }) else null,
+                    onMoveDown = if (playlist != null && index < songs.lastIndex) ({ onMove(song.id, 1) }) else null,
+                    onRemove = if (playlist == null) null else ({ onRemove(song.id) }),
+                    secondaryDetail = playedAt
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryDestinationHeading(title: String, onOpenAudio: (() -> Unit)?, canOpenAudio: Boolean) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen),
+        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small, Alignment.Start)
+    ) {
+        Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() }, style = OndaviType.screen)
+        if (onOpenAudio != null) {
+            OndaviAction("Open audio", onOpenAudio, Modifier.align(Alignment.CenterVertically), primary = false, enabled = canOpenAudio)
+        }
+    }
+}
+
+@Composable
+internal fun BrowseSectionTitle(title: String, modifier: Modifier = Modifier) {
+    Text(title, modifier.semantics { heading() }, style = OndaviType.section)
+}
+
+@Composable
+internal fun LibraryArtworkRail(content: LazyListScope.() -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = OndaviSpace.screen),
+        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
+        content = content
+    )
+}
+
+@Composable
+@OptIn(UnstableApi::class)
+internal fun LibraryArtworkCard(
+    title: String,
+    subtitle: String,
+    artwork: Uri?,
+    loader: BitmapLoader,
+    onOpen: () -> Unit,
+    placeholder: ImageVector = DiscIcon
+) {
+    OndaviMediaCard(title, subtitle, onOpen, Modifier.width(shelfCoverWidth + OndaviSpace.medium)) {
+        LibraryCover(artwork, loader, Modifier.fillMaxSize(), placeholder)
+    }
+}
+
+@Composable
+@OptIn(UnstableApi::class)
+internal fun SongArtworkShelf(
+    title: String,
+    songs: List<Song>,
+    favorites: Set<String>,
+    loader: BitmapLoader,
+    actions: LibraryActions,
+    onPlay: (Int) -> Unit,
+    headingAction: (@Composable () -> Unit)? = null
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BrowseSectionTitle(title, Modifier.weight(1f))
+            headingAction?.invoke()
+        }
+        LibraryArtworkRail {
+            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                val playable = actions.playable(song)
+                val play = { onPlay(index) }
+                Column(Modifier.width(shelfCoverWidth)) {
+                    LibraryCover(
+                        song.artwork, loader,
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(OndaviShape.artwork)
+                            .semantics { contentDescription = song.title }
+                            .clickable(enabled = playable, role = Role.Button, onClickLabel = "Play ${song.title}", onClick = play)
                     )
+                    Column(Modifier.padding(top = OndaviSpace.small), verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)) {
+                        SongTitle(song, actions.openTrackTarget, style = OndaviType.row, maxLines = 1)
+                        SongSubtitle(song, song.artist, actions)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FavoriteButton(song.id in favorites) { actions.toggleFavorite(song) }
+                        SongMenu(song, playable, actions, play)
+                    }
                 }
             }
         }
@@ -506,26 +659,39 @@ internal fun LibraryCollection(
 }
 
 @Composable
-private fun CollectionLink(title: String, subtitle: String, icon: ImageVector? = null, onClick: () -> Unit) {
+@OptIn(UnstableApi::class)
+private fun LibraryCover(uri: Uri?, loader: BitmapLoader, modifier: Modifier, placeholder: ImageVector = DiscIcon) {
+    val cover by rememberArtwork(uri, loader)
+    LibraryCover(cover, modifier, placeholder)
+}
+
+@Composable
+private fun LibraryCover(cover: Bitmap?, modifier: Modifier, placeholder: ImageVector) {
+    if (cover == null && placeholder != DiscIcon) {
+        Box(modifier.clip(OndaviShape.artwork).background(OndaviColor.elevated), contentAlignment = Alignment.Center) {
+            Icon(placeholder, null, Modifier.size(OndaviSpace.large), tint = OndaviColor.muted)
+        }
+    } else OndaviCover(cover, modifier)
+}
+
+@Composable
+private fun CollectionLink(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clip(OndaviShape.small).clickable(role = Role.Button, onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = icon?.let {
-            {
-                Box(
-                    Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(it, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
-                }
+        leadingContent = {
+            Box(
+                Modifier.size(OndaviSpace.touch).background(OndaviColor.elevated, OndaviShape.small),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, Modifier.size(OndaviSpace.icon), tint = OndaviColor.text)
             }
         },
-        headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(subtitle) },
+        headlineContent = { Text(title, style = OndaviType.row) },
+        supportingContent = { Text(subtitle, color = OndaviColor.muted, style = OndaviType.secondary) },
         trailingContent = {
             Icon(
-                CollectionChevron, null, Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                CollectionChevron, null, Modifier.size(OndaviSpace.smallIcon), tint = OndaviColor.muted
             )
         }
     )
@@ -533,6 +699,10 @@ private fun CollectionLink(title: String, subtitle: String, icon: ImageVector? =
 
 internal fun count(number: Int, singular: String): String = "$number $singular${if (number == 1) "" else "s"}"
 
+private fun List<Song>.coverArt(): Uri? = firstNotNullOfOrNull(Song::artwork)
+
+private val shelfCoverWidth = OndaviSpace.railCard
 private val CollectionChevron = playerIcon("Open collection", "M9 5l7 7-7 7", filled = false)
 private val HistoryIcon = playerIcon("Listening History", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2", filled = false)
 private val DownloadIcon = playerIcon("Download", "M12 4v12m-5-5 5 5 5-5M5 17v3h14v-3", filled = false)
+private val PlaylistIcon = playerIcon("Playlist", "M4 5h16M4 10h16M4 15h8m3 4 5-4-5-4z", filled = false)

@@ -58,7 +58,9 @@ internal fun OndaviMessage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(title, Modifier.semantics { heading() }, style = OndaviType.section, textAlign = TextAlign.Center)
-            Text(detail, color = OndaviColor.muted, style = OndaviType.body, textAlign = TextAlign.Center)
+            if (detail.isNotBlank()) {
+                Text(detail, color = OndaviColor.muted, style = OndaviType.body, textAlign = TextAlign.Center)
+            }
         }
         if (actionLabel != null && onAction != null) OndaviAction(actionLabel, onAction, primary = false)
     }

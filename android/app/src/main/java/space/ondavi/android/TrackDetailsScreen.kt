@@ -2,17 +2,13 @@ package space.ondavi.android
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,11 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
-import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CancellationException
@@ -43,12 +39,13 @@ internal fun ArtistCredits(
     artists: List<CatalogLink>,
     onOpen: ((CatalogEntry) -> Unit)?,
     maxLines: Int = Int.MAX_VALUE,
-    suffix: String = ""
+    suffix: String = "",
+    style: TextStyle = LocalTextStyle.current
 ) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     if (artists.isEmpty() || onOpen == null) {
         val label = listOf(artist, suffix).filter(String::isNotBlank).joinToString(" · ")
-        if (label.isNotBlank()) Text(label, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        if (label.isNotBlank()) Text(label, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         return
     }
     val credits = buildAnnotatedString {
@@ -62,7 +59,7 @@ internal fun ArtistCredits(
         }
         if (suffix.isNotBlank()) append(" · $suffix")
     }
-    Text(credits, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(credits, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -121,68 +118,68 @@ internal fun TrackDetailsScreen(
     }
     val song = details?.song ?: original
     val related = details?.related.orEmpty()
-    Column(modifier) {
-        OndaviBackButton(onBack, Modifier.padding(horizontal = 10.dp))
-        LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-            item("track") {
-                GlassPanel(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)) {
-                    ArtworkAtmosphere(song.artwork, loader, Modifier.matchParentSize())
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Artwork(song.artwork, loader, Modifier.size(88.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(song.title, style = MaterialTheme.typography.headlineSmall)
-                                ArtistCredits(song.artist, song.metadata.artists, actions.openCatalog)
-                                val duration = song.metadata.durationMs
-                                if (duration != null) Text(elapsed(duration), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        song.metadata.album?.takeIf { it.id.isNotBlank() }?.let { album ->
-                            TextButton(onClick = { actions.openCatalog?.invoke(album.entry(CatalogKind.Album)) }) {
-                                Text("Album · ${album.title}")
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Button(enabled = actions.playable(song), onClick = { onPlay(song) }) { Text("Play") }
-                            FavoriteButton(song.id in favorites) { actions.toggleFavorite(song) }
-                            TrackMenu { close ->
-                                DropdownMenuItem(text = { Text("Play next") }, enabled = actions.playable(song), onClick = {
-                                    close()
-                                    actions.enqueue(song, true)
-                                })
-                                DropdownMenuItem(text = { Text("Add to queue") }, enabled = actions.playable(song), onClick = {
-                                    close()
-                                    actions.enqueue(song, false)
-                                })
-                                DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
-                                    close()
-                                    actions.addToPlaylist(song)
-                                })
-                                DownloadSongMenu(song, actions.downloads, close)
-                                actions.startRadio?.let { startRadio ->
-                                    DropdownMenuItem(text = { Text("Start radio") }, onClick = {
-                                        close()
-                                        startRadio(song)
-                                    })
-                                }
-                            }
-                        }
+    val artwork by rememberArtwork(song.artwork ?: original.artwork, loader)
+    CatalogDetailLayout(song.title, artwork, onBack, modifier) {
+        item("track") {
+            CatalogHero(song.title, artwork, artworkSize = OndaviSpace.songCover) {
+                ArtistCredits(song.artist, song.metadata.artists, actions.openCatalog, style = OndaviType.trackArtist)
+                song.metadata.durationMs?.let { duration ->
+                    Text(elapsed(duration), color = OndaviColor.muted, style = OndaviType.secondary)
+                }
+                song.metadata.album?.takeIf { it.id.isNotBlank() }?.let { album ->
+                    TextButton(
+                        onClick = { actions.openCatalog?.invoke(album.entry(CatalogKind.Album)) },
+                        contentPadding = PaddingValues(horizontal = OndaviSpace.none, vertical = OndaviSpace.small)
+                    ) {
+                        Text("Album · ${album.title}", style = OndaviType.action)
                     }
                 }
+                TrackDetailActions(song, song.id in favorites, actions, { onPlay(song) })
             }
-            item("related-header") {
-                Text("Related songs", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge)
-                when {
-                    error -> {
-                        Text("Couldn’t load related songs.", Modifier.padding(horizontal = 20.dp))
-                        TextButton(onClick = { attempt++ }, modifier = Modifier.padding(horizontal = 10.dp)) { Text("Retry") }
-                    }
-                    details == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-                    related.isEmpty() -> Text("No related songs found.", Modifier.padding(horizontal = 20.dp))
-                }
+        }
+        item("related-header") {
+            CatalogSectionHeading("Related songs")
+            when {
+                error -> CatalogStatus("Couldn’t load related songs.", "Retry", { attempt++ })
+                details == null -> OndaviSkeleton("Loading related songs", Modifier.padding(OndaviSpace.screen))
+                related.isEmpty() -> CatalogStatus("No related songs found.")
             }
-            itemsIndexed(related, key = { _, track -> track.id }) { index, track ->
-                SongRow(track, track.id in favorites, loader, actions, { onPlayRelated(related, index) })
+        }
+        itemsIndexed(related, key = { _, track -> track.id }) { index, track ->
+            SongRow(track, track.id in favorites, loader, actions, { onPlayRelated(related, index) })
+        }
+    }
+}
+
+@Composable
+private fun TrackDetailActions(song: Song, liked: Boolean, actions: LibraryActions, onPlay: () -> Unit) {
+    val playable = actions.playable(song)
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
+    ) {
+        OndaviAction("Play", onPlay, Modifier.weight(1f), enabled = playable)
+        FavoriteButton(liked) { actions.toggleFavorite(song) }
+        TrackMenu { close ->
+            DropdownMenuItem(text = { Text("Play next") }, enabled = playable, onClick = {
+                close()
+                actions.enqueue(song, true)
+            })
+            DropdownMenuItem(text = { Text("Add to queue") }, enabled = playable, onClick = {
+                close()
+                actions.enqueue(song, false)
+            })
+            DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+                close()
+                actions.addToPlaylist(song)
+            })
+            DownloadSongMenu(song, actions.downloads, close)
+            actions.startRadio?.let { startRadio ->
+                DropdownMenuItem(text = { Text("Start radio") }, onClick = {
+                    close()
+                    startRadio(song)
+                })
             }
         }
     }
