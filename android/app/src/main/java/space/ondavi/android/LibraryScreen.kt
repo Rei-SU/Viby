@@ -5,7 +5,6 @@ import android.net.Uri
 import android.text.format.DateUtils
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,7 +125,7 @@ internal fun SongRow(
     val playable = actions.playable(song)
     ListItem(
         modifier = Modifier.clip(OndaviShape.artwork)
-            .clickable(enabled = playable, onClickLabel = "Play ${song.title}", onClick = onPlay),
+            .ondaviClickable(enabled = playable, onClickLabel = "Play ${song.title}", onClick = onPlay),
         colors = ListItemDefaults.colors(
             containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent
         ),
@@ -228,7 +227,7 @@ internal fun SongTitle(
     Text(
         song.title,
         modifier = if (open != null && catalogSongId.matches(song.id)) {
-            Modifier.clickable(onClickLabel = "Open release for ${song.title}") { open(song) }
+            Modifier.ondaviClickable(onClickLabel = "Open release for ${song.title}") { open(song) }
         } else Modifier,
         style = style,
         maxLines = maxLines,
@@ -262,8 +261,8 @@ internal fun HomeScreen(
         contentPadding = PaddingValues(vertical = OndaviSpace.medium),
         verticalArrangement = Arrangement.spacedBy(OndaviSpace.screen)
     ) {
-        item("home-title") {
-            LibraryDestinationHeading("Home", onFindMusic.takeUnless { canSearch }, canOpenAudio)
+        if (!canSearch) item("open-audio") {
+            OndaviAction("Open audio", onFindMusic, side, primary = false, enabled = canOpenAudio)
         }
         item("recent") {
             if (recent.isEmpty()) {
@@ -296,10 +295,10 @@ internal fun HomeScreen(
         }
         if (canSearch && discovery == null) item("discovery-status") {
             if (discoveryFailed) {
-                Row(side, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Couldn’t load discovery.", Modifier.weight(1f), color = OndaviColor.muted, style = OndaviType.body)
-                    TextButton(onClick = retryDiscovery) { Text("Retry") }
-                }
+                OndaviMessage(
+                    "Couldn’t load discovery.", "", SearchIcon, side,
+                    actionLabel = "Retry", onAction = retryDiscovery, error = true
+                )
             } else OndaviSkeleton("Loading discovery", side, rows = 1)
         }
         if (discovery != null && discovery.moods.isNotEmpty()) item("moods") {
@@ -347,7 +346,7 @@ private fun WeeklyListening(history: List<ListeningEntry>, openCatalog: ((Catalo
                 artists.forEach { (name, plays) ->
                     val artist = plays.firstNotNullOfOrNull { it.song.metadata.artists.firstOrNull() }
                     val link = if (artist != null && openCatalog != null) {
-                        Modifier.heightIn(min = OndaviSpace.touch).clickable(onClickLabel = "Open $name") {
+                        Modifier.heightIn(min = OndaviSpace.touch).ondaviClickable(onClickLabel = "Open $name") {
                             openCatalog(artist.entry(CatalogKind.Artist))
                         }
                     } else Modifier.padding(vertical = OndaviSpace.half)
@@ -401,7 +400,6 @@ internal fun LibraryIndex(
     ) {
         item("shortcuts") {
             Column(verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)) {
-                LibraryDestinationHeading("Library", onOpenAudio, canOpenAudio)
                 Column(side.fillMaxWidth().clip(OndaviShape.card).background(OndaviColor.raised)) {
                     CollectionLink("Liked Songs", count(library.favorites.size, "song"), emptyHeart) {
                         onOpenCollection(LIKED_SONGS)
@@ -415,6 +413,7 @@ internal fun LibraryIndex(
                         CollectionLink("Downloads", "Listen offline", DownloadIcon) { onOpenCollection(DOWNLOADS) }
                     }
                 }
+                OndaviAction("Open audio", onOpenAudio, side, primary = false, enabled = canOpenAudio)
             }
         }
         if (onOpenAlbum != null) {
@@ -573,19 +572,6 @@ internal fun LibraryCollection(
 }
 
 @Composable
-private fun LibraryDestinationHeading(title: String, onOpenAudio: (() -> Unit)?, canOpenAudio: Boolean) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen),
-        horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small, Alignment.Start)
-    ) {
-        Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() }, style = OndaviType.screen)
-        if (onOpenAudio != null) {
-            OndaviAction("Open audio", onOpenAudio, Modifier.align(Alignment.CenterVertically), primary = false, enabled = canOpenAudio)
-        }
-    }
-}
-
-@Composable
 internal fun BrowseSectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(title, modifier.semantics { heading() }, style = OndaviType.section)
 }
@@ -642,7 +628,7 @@ internal fun SongArtworkShelf(
                         song.artwork, loader,
                         Modifier.fillMaxWidth().aspectRatio(1f).clip(OndaviShape.artwork)
                             .semantics { contentDescription = song.title }
-                            .clickable(enabled = playable, role = Role.Button, onClickLabel = "Play ${song.title}", onClick = play)
+                            .ondaviClickable(enabled = playable, role = Role.Button, onClickLabel = "Play ${song.title}", onClick = play)
                     )
                     Column(Modifier.padding(top = OndaviSpace.small), verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)) {
                         SongTitle(song, actions.openTrackTarget, style = OndaviType.row, maxLines = 1)
@@ -677,7 +663,7 @@ private fun LibraryCover(cover: Bitmap?, modifier: Modifier, placeholder: ImageV
 @Composable
 private fun CollectionLink(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clip(OndaviShape.small).clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier.clip(OndaviShape.small).ondaviClickable(role = Role.Button, onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             Box(

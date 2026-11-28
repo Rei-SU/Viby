@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Ondavi" parent="Theme.Ondavi.Base">
+        <item name="android:windowSplashScreenBackground">@color/ondavi_window_background</item>
+    </style>
+</resources>

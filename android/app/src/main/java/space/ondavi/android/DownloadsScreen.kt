@@ -7,7 +7,6 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -269,7 +268,7 @@ private fun DownloadRow(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = OndaviSpace.row).clip(OndaviShape.artwork)
-                .clickable(enabled = enabled, onClickLabel = actionLabel, role = Role.Button, onClick = onOpen)
+                .ondaviClickable(enabled = enabled, onClickLabel = actionLabel, role = Role.Button, onClick = onOpen)
                 .padding(vertical = OndaviSpace.small),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(OndaviSpace.medium)

@@ -1,11 +1,12 @@
 package space.ondavi.android
 
+import android.animation.ValueAnimator
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +62,8 @@ internal fun LyricsScreen(
         onSeek = { timestamp ->
             if (player.currentMediaItem?.mediaId == playback.current?.mediaId) player.seekTo(timestamp)
         },
-        modifier = modifier
+        modifier = modifier,
+        showTrackHeading = false
     )
 }
 
@@ -68,7 +75,8 @@ internal fun TrackLyricsScreen(
     canSeek: Boolean,
     position: @Composable () -> Long,
     onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTrackHeading: Boolean = true
 ) {
     var lyrics by remember(song.id) { mutableStateOf<Lyrics?>(null) }
     var error by remember(song.id) { mutableStateOf(false) }
@@ -85,7 +93,7 @@ internal fun TrackLyricsScreen(
         }
     }
     Column(modifier) {
-        Column(
+        if (showTrackHeading) Column(
             Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.medium),
             verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
         ) {
@@ -97,8 +105,9 @@ internal fun TrackLyricsScreen(
         }
         when (val result = lyrics) {
             is Lyrics.Synced -> {
+                val active = lyricIndexAt(result.lines, position())
                 SyncedLines(
-                    result.lines, lyricIndexAt(result.lines, position()), canSeek, onSeek,
+                    result.lines, active, canSeek, onSeek,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -135,53 +144,78 @@ private fun SyncedLines(
     val dragged by scroll.interactionSource.collectIsDraggedAsState()
     var following by remember(lines) { mutableStateOf(true) }
     LaunchedEffect(dragged) { if (dragged) following = false }
-    LaunchedEffect(active, following, lines) {
-        if (following) scroll.animateScrollToItem((active - 2).coerceAtLeast(0))
-    }
     Column(modifier) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).padding(horizontal = OndaviSpace.screen),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Synced lyrics", Modifier.weight(1f),
-                color = OndaviColor.muted, style = OndaviType.caption
-            )
-            if (!following) TextButton(onClick = { following = true }) { Text("Follow lyrics") }
+        if (!following) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { following = true }) { Text("Follow lyrics") }
+            }
         }
-        LazyColumn(
-            Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(
-                start = OndaviSpace.medium, end = OndaviSpace.medium,
-                top = OndaviSpace.small, bottom = OndaviSpace.large
-            ),
-            verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
-        ) {
-            itemsIndexed(lines) { index, line ->
-                val selected = index == active
-                val emphasis by animateColorAsState(
-                    if (selected) OndaviColor.lyricEmphasis else Color.Transparent,
-                    OndaviMotion.screen(), label = "Current lyric"
-                )
-                Text(
-                    line.text,
-                    Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).clip(OndaviShape.card)
-                        .background(emphasis)
-                        .semantics {
-                            this.selected = selected
-                            if (selected) stateDescription = "Current lyric"
-                        }
-                        .clickable(enabled = canSeek, onClickLabel = "Seek to this lyric") {
-                            following = true
-                            onSeek(line.positionMs)
-                        }.padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.small),
-                    color = if (selected) OndaviColor.text else OndaviColor.lyricInactive,
-                    style = OndaviType.lyric
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val anchor = with(LocalDensity.current) { (maxHeight * OndaviSpace.LyricAnchorFraction).roundToPx() }
+            val bottom = maxHeight * (1f - OndaviSpace.LyricAnchorFraction)
+            LaunchedEffect(active, following, lines, anchor) {
+                if (!following) return@LaunchedEffect
+                val offset = if (active > 0) -anchor else 0
+                val index = active.coerceAtLeast(0)
+                if (ValueAnimator.areAnimatorsEnabled()) scroll.animateScrollToItem(index, offset)
+                else scroll.scrollToItem(index, offset)
+            }
+            LazyColumn(
+                Modifier.fillMaxSize(), state = scroll,
+                contentPadding = PaddingValues(
+                    start = OndaviSpace.medium, end = OndaviSpace.screen,
+                    top = OndaviSpace.medium, bottom = bottom
+                ),
+                verticalArrangement = Arrangement.spacedBy(OndaviSpace.medium)
+            ) {
+                itemsIndexed(lines) { index, line ->
+                    LyricText(line, index == active, index < active, canSeek) {
+                        following = true
+                        onSeek(line.positionMs)
+                    }
+                }
+                item { LyricsSource("LRCLIB") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricText(line: LyricLine, selected: Boolean, past: Boolean, canSeek: Boolean, seek: () -> Unit) {
+    val color by animateColorAsState(
+        when {
+            selected -> OndaviColor.text
+            past -> OndaviColor.lyricPast
+            else -> OndaviColor.lyricInactive
+        }, OndaviMotion.lyric(), label = "Lyric color"
+    )
+    val emphasis by animateFloatAsState(if (selected) 1f else 0f, OndaviMotion.lyric(), label = "Current lyric")
+    val shift = with(LocalDensity.current) { OndaviSpace.half.toPx() }
+    Text(
+        line.text,
+        Modifier.fillMaxWidth().heightIn(min = OndaviSpace.touch).clip(OndaviShape.card)
+            .semantics {
+                this.selected = selected
+                if (selected) stateDescription = "Current lyric"
+            }
+            .ondaviClickable(enabled = canSeek, onClickLabel = "Seek to this lyric", onClick = seek)
+            .drawBehind {
+                val bar = OndaviSpace.lyricMarker.toPx()
+                drawRoundRect(
+                    OndaviColor.text, topLeft = Offset(0f, shift),
+                    size = Size(bar, (size.height - shift * 2).coerceAtLeast(0f)),
+                    cornerRadius = CornerRadius(bar), alpha = emphasis
                 )
             }
-            item { LyricsSource("LRCLIB") }
-        }
-    }
+            .padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.half)
+            .graphicsLayer { translationX = shift * emphasis },
+        color = color,
+        style = OndaviType.lyric
+    )
 }
 
 @Composable

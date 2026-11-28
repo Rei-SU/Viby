@@ -15,8 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 
@@ -56,7 +54,6 @@ internal fun OfflineHome(
     ) {
         item("offline-heading") {
             Column(side, verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)) {
-                Text("Offline Home", Modifier.semantics { heading() }, style = OndaviType.screen)
                 Text(if (network.forcedOffline) "Offline mode is on" else "No internet connection",
                     color = OndaviColor.muted, style = OndaviType.body)
                 if (songs.isNotEmpty()) {

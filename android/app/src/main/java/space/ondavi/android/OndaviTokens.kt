@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal object OndaviSpace {
+    const val PlayerArtworkHeightFraction = 0.76f
+    const val LyricAnchorFraction = 0.28f
     val none = 0.dp
     val line = 1.dp
     val half = 4.dp
@@ -29,9 +31,11 @@ internal object OndaviSpace {
     val row = 72.dp
     val play = 64.dp
     val icon = 24.dp
+    val playerIcon = 32.dp
     val smallIcon = 16.dp
     val sliderTrack = 4.dp
     val sliderThumb = 12.dp
+    val lyricMarker = 2.dp
     val skeletonLine = 12.dp
     val dialogWidth = 480.dp
     val playerCoverMax = 384.dp
@@ -57,6 +61,7 @@ internal object OndaviShape {
 }
 
 internal object OndaviColor {
+    // Match the window background in res/values/themes.xml during cold launch.
     val ink = Color(0xff0b0b0f)
     val raised = Color(0xff18181e)
     val elevated = Color(0xff24242c)
@@ -80,7 +85,8 @@ internal object OndaviColor {
     val skeletonHighlight = Color(0xff454551)
     val ambientGlow = Color.White.copy(alpha = 0.065f)
     val lyricEmphasis = Color.White.copy(alpha = 0.085f)
-    val lyricInactive = Color(0xffc2c2cc)
+    val lyricInactive = Color(0xffb5b4c0)
+    val lyricPast = Color(0xff9796a3)
 
     val material = darkColorScheme(
         primary = accent, onPrimary = ink,
@@ -112,7 +118,7 @@ internal object OndaviType {
     val section = text(23, 28, FontWeight.SemiBold, -0.45f)
     val trackTitle = text(30, 34, FontWeight.Bold, -0.8f)
     val trackArtist = text(17, 24, FontWeight.Normal)
-    val lyric = text(24, 32, FontWeight.SemiBold, -0.35f)
+    val lyric = text(30, 39, FontWeight.Bold, -0.65f)
     val row = text(16, 22, FontWeight.Medium)
     val body = text(15, 22, FontWeight.Normal)
     val secondary = text(13, 18, FontWeight.Normal)
@@ -140,6 +146,7 @@ internal object OndaviMotion {
     private const val playerMs = 420
     private const val pressMs = 100
     private const val artworkMs = 300
+    private const val lyricMs = 340
     private const val shimmerMs = 1_300
     const val PressedScale = 0.975f
     val glassBlur = 32.dp
@@ -149,5 +156,6 @@ internal object OndaviMotion {
     fun <T> player() = tween<T>(playerMs, easing = emphasized)
     fun <T> press() = tween<T>(pressMs, easing = standard)
     fun <T> artwork() = tween<T>(artworkMs, easing = standard)
+    fun <T> lyric() = tween<T>(lyricMs, easing = emphasized)
     fun <T> shimmer() = tween<T>(shimmerMs, easing = LinearEasing)
 }

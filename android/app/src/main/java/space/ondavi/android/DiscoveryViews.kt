@@ -4,7 +4,6 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,7 +169,7 @@ private fun SettingsPanel(content: @Composable () -> Unit) {
 @Composable
 private fun SettingsLink(label: String, icon: ImageVector, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = OndaviSpace.artwork).clickable(role = Role.Button, onClick = onOpen)
+        Modifier.fillMaxWidth().heightIn(min = OndaviSpace.artwork).ondaviClickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = OndaviSpace.medium, vertical = OndaviSpace.small),
         horizontalArrangement = Arrangement.spacedBy(OndaviSpace.medium),
         verticalAlignment = Alignment.CenterVertically

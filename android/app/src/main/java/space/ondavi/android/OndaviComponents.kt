@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -111,19 +112,26 @@ internal fun OndaviIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    primary: Boolean = false
+    primary: Boolean = false,
+    selected: Boolean = false,
+    iconSize: Dp = OndaviSpace.icon,
+    tint: Color = OndaviColor.text
 ) {
     val interaction = remember { MutableInteractionSource() }
     IconButton(
         onClick, modifier.touchTarget().ondaviPress(interaction), enabled,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (primary) OndaviColor.accent else Color.Transparent,
-            contentColor = if (primary) OndaviColor.ink else OndaviColor.text,
+            containerColor = when {
+                primary -> OndaviColor.accent
+                selected -> OndaviColor.lyricEmphasis
+                else -> Color.Transparent
+            },
+            contentColor = if (primary) OndaviColor.ink else tint,
             disabledContainerColor = if (primary) OndaviColor.high else Color.Transparent
         ),
         interactionSource = interaction
     ) {
-        Icon(icon, label, Modifier.size(OndaviSpace.icon))
+        Icon(icon, label, Modifier.size(iconSize))
     }
 }
 
@@ -228,9 +236,12 @@ internal fun OndaviMediaText(title: String, subtitle: String, modifier: Modifier
 
 @Composable
 internal fun OndaviChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
     FilterChip(
-        selected, onClick, { Text(label, style = OndaviType.action) }, modifier.touchTarget(),
+        selected, onClick, { Text(label, style = OndaviType.action) },
+        modifier.touchTarget().ondaviPress(interaction),
         shape = OndaviShape.control,
+        interactionSource = interaction,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = OndaviColor.raised, labelColor = OndaviColor.muted,
             selectedContainerColor = OndaviColor.accent, selectedLabelColor = OndaviColor.ink
@@ -305,22 +316,28 @@ internal fun OndaviSlider(
 
 @Composable
 internal fun OndaviToggle(checked: Boolean, onChange: (Boolean) -> Unit, label: String, enabled: Boolean = true) {
-    Switch(checked, onChange, Modifier.touchTarget().semantics { contentDescription = label }, enabled = enabled)
+    val interaction = remember { MutableInteractionSource() }
+    Switch(
+        checked, onChange, Modifier.touchTarget().ondaviPress(interaction).semantics { contentDescription = label },
+        enabled = enabled, interactionSource = interaction
+    )
 }
 
 internal data class OndaviDestination(val label: String, val icon: ImageVector)
 
 @Composable
 internal fun OndaviNavigation(destinations: List<OndaviDestination>, selected: Int, onSelect: (Int) -> Unit) {
-    NavigationBar(containerColor = OndaviColor.ink) {
+    NavigationBar(containerColor = OndaviColor.ink, tonalElevation = OndaviSpace.none) {
         destinations.forEachIndexed { index, item ->
+            val interaction = remember { MutableInteractionSource() }
             NavigationBarItem(
                 selected = selected == index, onClick = { onSelect(index) },
-                icon = { Icon(item.icon, null, Modifier.size(OndaviSpace.icon)) },
+                icon = { Icon(item.icon, null, Modifier.size(OndaviSpace.icon).ondaviPress(interaction)) },
+                interactionSource = interaction,
                 label = { Text(item.label, style = OndaviType.caption) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = OndaviColor.ink, selectedTextColor = OndaviColor.text,
-                    indicatorColor = OndaviColor.accent, unselectedIconColor = OndaviColor.muted,
+                    selectedIconColor = OndaviColor.text, selectedTextColor = OndaviColor.text,
+                    indicatorColor = OndaviColor.elevated, unselectedIconColor = OndaviColor.muted,
                     unselectedTextColor = OndaviColor.muted
                 )
             )
@@ -336,6 +353,7 @@ internal fun OndaviPlaybackBar(
     modifier: Modifier = Modifier,
     artwork: Bitmap? = null,
     openLabel: String? = null,
+    coverModifier: Modifier = Modifier,
     controls: @Composable RowScope.() -> Unit
 ) {
     OndaviGlass(modifier.fillMaxWidth(), artwork) {
@@ -352,7 +370,7 @@ internal fun OndaviPlaybackBar(
                 horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OndaviCover(artwork, Modifier.size(OndaviSpace.touch))
+                OndaviCover(artwork, coverModifier.size(OndaviSpace.touch))
                 OndaviMediaText(title, subtitle, Modifier.weight(1f))
             }
             controls()
@@ -391,7 +409,7 @@ internal fun OndaviModal(
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val bounds = if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = OndaviSpace.dialogWidth)
             .fillMaxWidth().padding(horizontal = OndaviSpace.screen)
-        Box(bounds.safeDrawingPadding().clip(OndaviShape.sheet).background(OndaviColor.raised)
+        Box(bounds.safeDrawingPadding().ondaviSheetEntry().clip(OndaviShape.sheet).background(OndaviColor.raised)
             .semantics { paneTitle = title }) {
             content()
         }
@@ -427,6 +445,19 @@ internal fun OndaviActionDialog(
 }
 
 private fun Modifier.touchTarget() = sizeIn(minWidth = OndaviSpace.touch, minHeight = OndaviSpace.touch)
+
+@Composable
+internal fun Modifier.ondaviClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    onClick: () -> Unit
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return ondaviPress(interaction).clickable(
+        interaction, LocalIndication.current, enabled, onClickLabel, role, onClick
+    )
+}
 
 @Composable
 private fun Modifier.ondaviPress(source: MutableInteractionSource): Modifier {

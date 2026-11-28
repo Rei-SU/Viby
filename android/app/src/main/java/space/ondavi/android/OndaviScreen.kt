@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
@@ -290,22 +293,26 @@ internal fun OndaviScreen(
 
     OndaviTheme {
         AndroidWhatsNewPrompt()
-        if (showPlayer && controller != null) {
-            NowPlayingScreen(
-                controller, playback, loader, liked, if (local != null) actions else null,
-                onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
-                    {
-                        returnToPlayerFromDevices = true
-                        showPlayer = false
-                        devicesOpen = true
-                    }
-                } else null
-            ) {
-                showPlayer = false
+        val playerOpen = showPlayer && controller != null
+        OndaviPlayerExpansion(playerOpen, player = {
+            if (controller != null) {
+                NowPlayingScreen(
+                    controller, playback, loader, liked, if (local != null) actions else null,
+                    onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
+                        {
+                            returnToPlayerFromDevices = true
+                            showPlayer = false
+                            devicesOpen = true
+                        }
+                    } else null,
+                    active = playerOpen
+                ) {
+                    showPlayer = false
+                }
             }
-        } else {
-            BackHandler(enabled = devicesOpen || accountOpen || updatesOpen || settingsOpen || importOpen ||
-                collection != null || catalogPath.isNotEmpty()) {
+        }) {
+            BackHandler(enabled = !playerOpen && (devicesOpen || accountOpen || updatesOpen || settingsOpen || importOpen ||
+                collection != null || catalogPath.isNotEmpty())) {
                 closePage()
             }
             Scaffold(
@@ -340,222 +347,249 @@ internal fun OndaviScreen(
                 }
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.medium)
-                            .heightIn(min = OndaviSpace.artwork),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OndaviWordmark(Modifier.weight(1f))
-                        OndaviIconButton(openAudioIcon, "Open audio", onOpenFile, enabled = controller != null)
-                        OndaviIconButton(accountIcon, "Account", {
-                            devicesOpen = false
-                            returnToPlayerFromDevices = false
-                            accountOpen = true
-                        })
-                        OndaviIconButton(settingsIcon, "Settings", {
-                            accountOpen = false
-                            updatesOpen = false
-                            devicesOpen = false
-                            returnToPlayerFromDevices = false
-                            settingsOpen = true
-                        })
-                    }
-                    GlassDivider(Modifier.padding(horizontal = OndaviSpace.medium))
                     val snapshot = local
                     val opened = collection
                     val catalogEntry = catalogPath.lastOrNull()
-                    when {
-                        devicesOpen -> ConnectScreen(connect, ::closePage, Modifier.weight(1f))
-                        accountOpen -> AccountScreen(account, networkState.offline, ::closePage, Modifier.weight(1f))
-                        updatesOpen -> AndroidUpdatesScreen(::closePage, Modifier.weight(1f), offline = networkState.offline)
-                        settingsOpen -> PlaybackSettingsScreen(
-                            settings, networkState, music != null, ::closePage,
-                            { if (account.readyProfile() != null) preferences.setAutoplay(it) },
-                            { if (account.readyProfile() != null) preferences.setQuality(it) },
-                            network::setForcedOffline,
-                            { accountOpen = true },
-                            { updatesOpen = true },
-                            onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
-                                {
-                                    returnToPlayerFromDevices = false
-                                    devicesOpen = true
-                                }
-                            } else null,
-                            onOpenDownloads = if (hasDownloads && snapshot != null) {
-                                {
-                                    val previousTab = tab
-                                    showDownload(null)
-                                    downloadReturnTab = previousTab
-                                }
-                            } else null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        visibleProfile == null -> Column(Modifier.weight(1f).padding(OndaviSpace.screen)) {
-                            if (profile == AccountProfile.Unavailable) {
-                                OndaviMessage("Couldn’t open your library.", "", DiscIcon, error = true,
-                                    actionLabel = "Retry", onAction = account::retryProfile)
-                            } else {
-                                OndaviSkeleton("Opening your library…")
+                    val topLevel = catalogEntry == null && opened == null &&
+                        !devicesOpen && !accountOpen && !updatesOpen && !settingsOpen && !importOpen
+                    if (topLevel) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(
+                                start = OndaviSpace.screen, end = OndaviSpace.medium, top = OndaviSpace.small
+                            )
+                                .heightIn(min = OndaviSpace.touch),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (tab == Tab.Home && music != null && networkState.offline) "Offline Home" else tab.name,
+                                Modifier.weight(1f).semantics { heading() },
+                                style = OndaviType.screen
+                            )
+                            if (tab != Tab.Library || snapshot == null) {
+                                OndaviIconButton(openAudioIcon, "Open audio", onOpenFile, enabled = controller != null)
                             }
+                            OndaviIconButton(accountIcon, "Account", {
+                                devicesOpen = false
+                                returnToPlayerFromDevices = false
+                                accountOpen = true
+                            })
+                            OndaviIconButton(settingsIcon, "Settings", {
+                                accountOpen = false
+                                updatesOpen = false
+                                devicesOpen = false
+                                returnToPlayerFromDevices = false
+                                settingsOpen = true
+                            })
                         }
-                        importOpen && playlistSources != null && music != null -> key(importPage) {
-                            PlaylistImportScreen(
-                                initialLink = importLink, online = canSearch, sources = playlistSources,
-                                search = { music.search(it, CatalogKind.Song) },
-                                createPlaylist = { name, songs ->
-                                    if (account.readyProfile() != visibleProfile) {
-                                        throw CancellationException("Account changed")
+                    }
+                    val destination = when {
+                        devicesOpen -> "devices"
+                        accountOpen -> "account"
+                        updatesOpen -> "updates"
+                        settingsOpen -> "settings"
+                        visibleProfile == null -> "loading-profile"
+                        importOpen && playlistSources != null && music != null -> "import"
+                        catalogEntry != null -> catalogEntry
+                        openedDownload != null -> "download:$openedDownload"
+                        opened != null -> "library:$opened"
+                        tab == Tab.Home && music != null && networkState.offline -> "offline-home"
+                        else -> tab
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().ondaviPageEntry(destination)) {
+                        when {
+                            devicesOpen -> ConnectScreen(connect, ::closePage, Modifier.weight(1f))
+                            accountOpen -> AccountScreen(account, networkState.offline, ::closePage, Modifier.weight(1f))
+                            updatesOpen -> AndroidUpdatesScreen(::closePage, Modifier.weight(1f), offline = networkState.offline)
+                            settingsOpen -> PlaybackSettingsScreen(
+                                settings, networkState, music != null, ::closePage,
+                                { if (account.readyProfile() != null) preferences.setAutoplay(it) },
+                                { if (account.readyProfile() != null) preferences.setQuality(it) },
+                                network::setForcedOffline,
+                                { accountOpen = true },
+                                { updatesOpen = true },
+                                onOpenDevices = if (authStatus is AndroidAccountStatus.SignedIn) {
+                                    {
+                                        returnToPlayerFromDevices = false
+                                        devicesOpen = true
                                     }
-                                    library.createPlaylist(name, songs)
-                                },
-                                onImported = { id ->
-                                    importOpen = false
-                                    collection = id
-                                },
-                                onBack = ::closePage,
+                                } else null,
+                                onOpenDownloads = if (hasDownloads && snapshot != null) {
+                                    {
+                                        val previousTab = tab
+                                        showDownload(null)
+                                        downloadReturnTab = previousTab
+                                    }
+                                } else null,
                                 modifier = Modifier.weight(1f)
                             )
+                            visibleProfile == null -> Column(Modifier.weight(1f).padding(OndaviSpace.screen)) {
+                                if (profile == AccountProfile.Unavailable) {
+                                    OndaviMessage("Couldn’t open your library.", "", DiscIcon, error = true,
+                                        actionLabel = "Retry", onAction = account::retryProfile)
+                                } else {
+                                    OndaviSkeleton("Opening your library…")
+                                }
+                            }
+                            importOpen && playlistSources != null && music != null -> key(importPage) {
+                                PlaylistImportScreen(
+                                    initialLink = importLink, online = canSearch, sources = playlistSources,
+                                    search = { music.search(it, CatalogKind.Song) },
+                                    createPlaylist = { name, songs ->
+                                        if (account.readyProfile() != visibleProfile) {
+                                            throw CancellationException("Account changed")
+                                        }
+                                        library.createPlaylist(name, songs)
+                                    },
+                                    onImported = { id ->
+                                        importOpen = false
+                                        collection = id
+                                    },
+                                    onBack = ::closePage,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            catalogEntry != null && canSearch && music != null &&
+                                (catalogEntry.kind == CatalogKind.TrackRelease ||
+                                    catalogEntry.kind == CatalogKind.Artist && catalogEntry.id.isBlank()) -> CatalogLinkLookup(
+                                entry = catalogEntry,
+                                music = music,
+                                loader = loader,
+                                onBack = ::closePage,
+                                onResolve = { resolved, page ->
+                                    if (catalogPath.lastOrNull() == catalogEntry) {
+                                        if (catalogEntry.kind == CatalogKind.TrackRelease && page != null) {
+                                            page.songs.firstOrNull { it.id == resolved.focusedTrackId }
+                                                ?.let { recordingAliases.remember(catalogEntry.song(), it) }
+                                        }
+                                        focusedCatalogPage = page
+                                        catalogPath = catalogPath.dropLast(1) + resolved
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            catalogEntry?.kind == CatalogKind.Song && canSearch && music != null -> TrackDetailsScreen(
+                                original = catalogEntry.song(),
+                                load = music::trackDetails,
+                                favorites = liked,
+                                loader = loader,
+                                actions = actions,
+                                onBack = ::closePage,
+                                onPlay = { onPlay(it, quality) },
+                                onPlayRelated = { songs, index -> onPlayCollection(songs, index, false, quality) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            opened == DOWNLOADS && catalogEntry == null -> DownloadsScreen(
+                                state = offline,
+                                canRequest = !networkState.offline,
+                                group = offline.groups.firstOrNull { it.id == openedDownload },
+                                playerReady = controller != null,
+                                loader = loader,
+                                onBack = ::closePage,
+                                onOpen = { showDownload(it) },
+                                onPaused = { enabled -> updateDownloads { downloads.setPaused(enabled) } },
+                                onUnmeteredOnly = { enabled -> updateDownloads { downloads.setUnmeteredOnly(enabled) } },
+                                onCancel = { group -> updateDownloads { downloads.cancel(group) } },
+                                onRetry = { group -> updateDownloads { downloads.request(group) } },
+                                onRemove = { removingDownload = it },
+                                onPlay = onPlayCollection,
+                                onOpenTrack = actions.openCatalog,
+                                modifier = Modifier.weight(1f)
+                            )
+                            catalogEntry != null && canSearch && music != null -> CatalogDetails(
+                                entry = catalogEntry,
+                                load = { entry ->
+                                    focusedCatalogPage?.takeIf {
+                                        entry.focusedTrackId != null && it.entry.id == entry.id && it.entry.params == entry.params
+                                    } ?: music.browse(entry)
+                                },
+                                saved = snapshot?.albums?.any { it.id == catalogEntry.id } == true,
+                                canSave = snapshot != null,
+                                liked = liked,
+                                loader = loader,
+                                actions = actions,
+                                onBack = ::closePage,
+                                onOpen = ::openCatalog,
+                                onSave = { album, save -> write { library.setAlbumSaved(album, save) } },
+                                onPlay = { songs, index, shuffle -> onPlayCollection(songs, index, shuffle, quality) },
+                                onPlayArtist = if (controller == null) null else { artist, songs -> onPlayArtist(artist, songs, quality) },
+                                onEnqueue = { onEnqueueCollection(it, quality, false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            opened != null && snapshot != null -> LibraryCollection(
+                                opened, snapshot, liked, loader, actions,
+                                onBack = { collection = null },
+                                onPlay = { songs, index, shuffle -> onPlayCollection(songs, index, shuffle, quality) },
+                                onRename = { editor = PlaylistEdit(playlist = it) },
+                                onDelete = { deleting = it },
+                                onMove = { song, offset -> write { library.moveInPlaylist(opened, song, offset) } },
+                                onRemove = { song -> write { library.removeFromPlaylist(opened, song) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            tab == Tab.Search && canSearch -> CatalogSearch(
+                                query, { query = it }, searchKind, { searchKind = it },
+                                quality, preferences::setQuality, results, searching,
+                                searchStatus, searchScroll, liked, loader, actions,
+                                quick = quickSearch,
+                                recents = recentQueries,
+                                onClearRecents = {
+                                    recentSearches.clear()
+                                    recentQueries = emptyList()
+                                },
+                                onSearch = { term ->
+                                    query = term
+                                    submittedQuery = term.trim()
+                                    recentQueries = recentSearches.add(term)
+                                    searchAttempt++
+                                },
+                                onUseResult = { recentQueries = recentSearches.add(query) },
+                                onPlay = { onPlay(it, quality) },
+                                onPlaySongs = { songs, index -> onPlayCollection(songs, index, false, quality) },
+                                onOpen = ::openCatalog,
+                                loadCollection = music::browse,
+                                savedAlbums = snapshot?.albums.orEmpty().mapTo(mutableSetOf(), CatalogEntry::id),
+                                onSaveAlbum = if (snapshot == null) null else ({ album, save ->
+                                    write { library.setAlbumSaved(album, save) }
+                                }),
+                                modifier = Modifier.weight(1f)
+                            )
+                            tab != Tab.Library && music != null && networkState.offline -> OfflineHome(
+                                offline, networkState, snapshot?.history.orEmpty(), loader, actions, liked, controller != null,
+                                onPlay = { songs, index -> onPlayCollection(songs, index, false, quality) },
+                                onManage = { showDownload(null) },
+                                onOpenGroup = { showDownload(it) },
+                                onGoOnline = { network.setForcedOffline(false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            snapshot == null -> OndaviSkeleton("Opening your library…", Modifier.weight(1f).padding(OndaviSpace.screen))
+                            tab == Tab.Library -> LibraryIndex(
+                                snapshot, loader, { collection = it }, hasDownloads,
+                                if (music == null) null else { album ->
+                                    if (canSearch) openCatalog(album)
+                                    else {
+                                        val group = offline.groups.firstOrNull {
+                                            it.kind == DownloadKind.Album && it.sourceId == album.id &&
+                                                offline.downloaded(it).isNotEmpty()
+                                        }
+                                        if (group != null) showDownload(group.id)
+                                        else Toast.makeText(context, "This album isn’t available offline.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }, { editor = PlaylistEdit() },
+                                if (playlistSources == null) null else { { openImport("") } },
+                                onOpenAudio = onOpenFile,
+                                canOpenAudio = controller != null,
+                                modifier = Modifier.weight(1f)
+                            )
+                            else -> HomeScreen(
+                                snapshot, liked, loader, actions, { onPlay(it, quality) },
+                                { songs, index -> onPlayCollection(songs, index, false, quality) }, { collection = it },
+                                {
+                                    if (canSearch) tab = Tab.Search else if (controller != null) onOpenFile()
+                                },
+                                canSearch, discovery, discoveryFailed, { discoveryAttempt++ }, Modifier.weight(1f),
+                                canOpenAudio = controller != null
+                            )
                         }
-                        catalogEntry != null && canSearch && music != null &&
-                            (catalogEntry.kind == CatalogKind.TrackRelease ||
-                                catalogEntry.kind == CatalogKind.Artist && catalogEntry.id.isBlank()) -> CatalogLinkLookup(
-                            entry = catalogEntry,
-                            music = music,
-                            loader = loader,
-                            onBack = ::closePage,
-                            onResolve = { resolved, page ->
-                                if (catalogPath.lastOrNull() == catalogEntry) {
-                                    if (catalogEntry.kind == CatalogKind.TrackRelease && page != null) {
-                                        page.songs.firstOrNull { it.id == resolved.focusedTrackId }
-                                            ?.let { recordingAliases.remember(catalogEntry.song(), it) }
-                                    }
-                                    focusedCatalogPage = page
-                                    catalogPath = catalogPath.dropLast(1) + resolved
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        catalogEntry?.kind == CatalogKind.Song && canSearch && music != null -> TrackDetailsScreen(
-                            original = catalogEntry.song(),
-                            load = music::trackDetails,
-                            favorites = liked,
-                            loader = loader,
-                            actions = actions,
-                            onBack = ::closePage,
-                            onPlay = { onPlay(it, quality) },
-                            onPlayRelated = { songs, index -> onPlayCollection(songs, index, false, quality) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        opened == DOWNLOADS && catalogEntry == null -> DownloadsScreen(
-                            state = offline,
-                            canRequest = !networkState.offline,
-                            group = offline.groups.firstOrNull { it.id == openedDownload },
-                            playerReady = controller != null,
-                            loader = loader,
-                            onBack = ::closePage,
-                            onOpen = { showDownload(it) },
-                            onPaused = { enabled -> updateDownloads { downloads.setPaused(enabled) } },
-                            onUnmeteredOnly = { enabled -> updateDownloads { downloads.setUnmeteredOnly(enabled) } },
-                            onCancel = { group -> updateDownloads { downloads.cancel(group) } },
-                            onRetry = { group -> updateDownloads { downloads.request(group) } },
-                            onRemove = { removingDownload = it },
-                            onPlay = onPlayCollection,
-                            onOpenTrack = actions.openCatalog,
-                            modifier = Modifier.weight(1f)
-                        )
-                        catalogEntry != null && canSearch && music != null -> CatalogDetails(
-                            entry = catalogEntry,
-                            load = { entry ->
-                                focusedCatalogPage?.takeIf {
-                                    entry.focusedTrackId != null && it.entry.id == entry.id && it.entry.params == entry.params
-                                } ?: music.browse(entry)
-                            },
-                            saved = snapshot?.albums?.any { it.id == catalogEntry.id } == true,
-                            canSave = snapshot != null,
-                            liked = liked,
-                            loader = loader,
-                            actions = actions,
-                            onBack = ::closePage,
-                            onOpen = ::openCatalog,
-                            onSave = { album, save -> write { library.setAlbumSaved(album, save) } },
-                            onPlay = { songs, index, shuffle -> onPlayCollection(songs, index, shuffle, quality) },
-                            onPlayArtist = if (controller == null) null else { artist, songs -> onPlayArtist(artist, songs, quality) },
-                            onEnqueue = { onEnqueueCollection(it, quality, false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        opened != null && snapshot != null -> LibraryCollection(
-                            opened, snapshot, liked, loader, actions,
-                            onBack = { collection = null },
-                            onPlay = { songs, index, shuffle -> onPlayCollection(songs, index, shuffle, quality) },
-                            onRename = { editor = PlaylistEdit(playlist = it) },
-                            onDelete = { deleting = it },
-                            onMove = { song, offset -> write { library.moveInPlaylist(opened, song, offset) } },
-                            onRemove = { song -> write { library.removeFromPlaylist(opened, song) } },
-                            modifier = Modifier.weight(1f)
-                        )
-                        tab == Tab.Search && canSearch -> CatalogSearch(
-                            query, { query = it }, searchKind, { searchKind = it },
-                            quality, preferences::setQuality, results, searching,
-                            searchStatus, searchScroll, liked, loader, actions,
-                            quick = quickSearch,
-                            recents = recentQueries,
-                            onClearRecents = {
-                                recentSearches.clear()
-                                recentQueries = emptyList()
-                            },
-                            onSearch = { term ->
-                                query = term
-                                submittedQuery = term.trim()
-                                recentQueries = recentSearches.add(term)
-                                searchAttempt++
-                            },
-                            onUseResult = { recentQueries = recentSearches.add(query) },
-                            onPlay = { onPlay(it, quality) },
-                            onPlaySongs = { songs, index -> onPlayCollection(songs, index, false, quality) },
-                            onOpen = ::openCatalog,
-                            loadCollection = music::browse,
-                            savedAlbums = snapshot?.albums.orEmpty().mapTo(mutableSetOf(), CatalogEntry::id),
-                            onSaveAlbum = if (snapshot == null) null else ({ album, save ->
-                                write { library.setAlbumSaved(album, save) }
-                            }),
-                            modifier = Modifier.weight(1f)
-                        )
-                        tab != Tab.Library && music != null && networkState.offline -> OfflineHome(
-                            offline, networkState, snapshot?.history.orEmpty(), loader, actions, liked, controller != null,
-                            onPlay = { songs, index -> onPlayCollection(songs, index, false, quality) },
-                            onManage = { showDownload(null) },
-                            onOpenGroup = { showDownload(it) },
-                            onGoOnline = { network.setForcedOffline(false) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        snapshot == null -> OndaviSkeleton("Opening your library…", Modifier.weight(1f).padding(OndaviSpace.screen))
-                        tab == Tab.Library -> LibraryIndex(
-                            snapshot, loader, { collection = it }, hasDownloads,
-                            if (music == null) null else { album ->
-                                if (canSearch) openCatalog(album)
-                                else {
-                                    val group = offline.groups.firstOrNull {
-                                        it.kind == DownloadKind.Album && it.sourceId == album.id &&
-                                            offline.downloaded(it).isNotEmpty()
-                                    }
-                                    if (group != null) showDownload(group.id)
-                                    else Toast.makeText(context, "This album isn’t available offline.", Toast.LENGTH_SHORT).show()
-                                }
-                            }, { editor = PlaylistEdit() },
-                            if (playlistSources == null) null else { { openImport("") } },
-                            onOpenAudio = onOpenFile,
-                            canOpenAudio = controller != null,
-                            modifier = Modifier.weight(1f)
-                        )
-                        else -> HomeScreen(
-                            snapshot, liked, loader, actions, { onPlay(it, quality) },
-                            { songs, index -> onPlayCollection(songs, index, false, quality) }, { collection = it },
-                            {
-                                if (canSearch) tab = Tab.Search else if (controller != null) onOpenFile()
-                            },
-                            canSearch, discovery, discoveryFailed, { discoveryAttempt++ }, Modifier.weight(1f),
-                            canOpenAudio = controller != null
-                        )
                     }
                     if (playbackStatus != null) {
                         Text(

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,10 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -219,7 +216,7 @@ internal fun CatalogSearch(
             }
         }
         GlassDivider(Modifier.padding(horizontal = OndaviSpace.screen))
-        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (searching && results.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(state = scroll, contentPadding = PaddingValues(top = OndaviSpace.small, bottom = OndaviSpace.medium)) {
             if (query.isBlank() && recents.isNotEmpty()) {
                 item("recents") {
@@ -232,7 +229,7 @@ internal fun CatalogSearch(
                             Icon(RecentSearchIcon, null, Modifier.size(OndaviSpace.icon), tint = OndaviColor.muted)
                         },
                         headlineContent = { Text(term, style = OndaviType.row) },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.ondaviClickable {
                             focus.clearFocus()
                             onSearch(term)
                         }
@@ -240,10 +237,13 @@ internal fun CatalogSearch(
                 }
                 return@LazyColumn
             }
-            if (status != null) item {
-                Text(
-                    status, Modifier.padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
-                    style = OndaviType.body, color = OndaviColor.muted
+            if (searching && results.isEmpty()) item("loading-search") {
+                OndaviSkeleton("Searching music", Modifier.padding(OndaviSpace.screen))
+            }
+            if (!searching && status != null) item("search-status") {
+                OndaviMessage(
+                    status, "", SearchIcon,
+                    error = !status.startsWith("No ")
                 )
             }
             if (results.isNotEmpty() && quick) item("quick") {
@@ -338,7 +338,7 @@ internal fun CatalogRow(
         headlineContent = {
             Text(entry.title, style = OndaviType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
-        modifier = Modifier.clickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
+        modifier = Modifier.ondaviClickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             OndaviCover(artwork, Modifier.size(OndaviSpace.artwork).clip(shape))
@@ -740,13 +740,7 @@ internal fun CatalogSectionHeading(title: String, actionLabel: String? = null, o
 
 @Composable
 internal fun CatalogStatus(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = OndaviSpace.screen, vertical = OndaviSpace.small),
-        verticalArrangement = Arrangement.spacedBy(OndaviSpace.small)
-    ) {
-        Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = OndaviColor.muted, style = OndaviType.body)
-        if (actionLabel != null && onAction != null) OndaviAction(actionLabel, onAction, primary = false)
-    }
+    OndaviMessage(message, "", DiscIcon, actionLabel = actionLabel, onAction = onAction, error = onAction != null)
 }
 
 @Composable
@@ -758,7 +752,7 @@ internal fun CatalogCard(
     val shape = if (entry.kind == CatalogKind.Artist) OndaviShape.control else OndaviShape.artwork
     Column(
         modifier.clip(OndaviShape.artwork)
-            .clickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
+            .ondaviClickable(onClickLabel = "Open ${entry.title}", onClick = onOpen),
         verticalArrangement = Arrangement.spacedBy(OndaviSpace.half)
     ) {
         OndaviCover(artwork, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape))
