@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.widget.Toast
 import androidx.annotation.OptIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +39,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -57,6 +62,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.core.net.toUri
@@ -118,7 +125,8 @@ internal fun CatalogSearch(
     loadCollection: suspend (CatalogEntry) -> CatalogPage,
     savedAlbums: Set<String>,
     onSaveAlbum: ((CatalogEntry, Boolean) -> Unit)?,
-    modifier: Modifier
+    modifier: Modifier,
+    moods: List<CatalogEntry>
 ) {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -178,16 +186,26 @@ internal fun CatalogSearch(
         }
     }
     Column(modifier) {
-        Row(
+        TextField(
+            value = query, onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth().padding(
                 start = OndaviSpace.screen, top = OndaviSpace.medium, end = OndaviSpace.screen
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
-        ) {
-            OndaviSearchField(query, onQuery, submit, Modifier.weight(1f))
-            OndaviAction("Search", submit, enabled = query.isNotBlank())
-        }
+            ).semantics { contentDescription = "Search music" },
+            textStyle = OndaviType.row, shape = OndaviShape.card, singleLine = true,
+            placeholder = { Text("Search music", style = OndaviType.row) },
+            leadingIcon = { Icon(SearchIcon, null, tint = OndaviColor.muted) },
+            trailingIcon = { OndaviIconButton(SearchSubmitIcon, "Search", submit, enabled = query.isNotBlank()) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submit() }),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = OndaviColor.elevated,
+                unfocusedContainerColor = OndaviColor.raised,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedPlaceholderColor = OndaviColor.muted,
+                unfocusedPlaceholderColor = OndaviColor.muted
+            )
+        )
         Row(
             Modifier.fillMaxWidth().padding(start = OndaviSpace.screen, end = OndaviSpace.medium, top = OndaviSpace.half),
             verticalAlignment = Alignment.CenterVertically,
@@ -198,26 +216,38 @@ internal fun CatalogSearch(
                 horizontalArrangement = Arrangement.spacedBy(OndaviSpace.small)
             ) {
                 for (filter in listOf(null) + searchKinds) {
-                    OndaviChip(
+                    BrowseFilter(
                         filter?.label ?: "All", filter == kind, { onKind(filter) },
                         if (filter == kind) Modifier.bringIntoViewRequester(selectedFilter) else Modifier
                     )
                 }
             }
             val qualityLabel = if (quality == AudioQuality.Best) "Best" else "Data Saver"
-            TextButton(
-                onClick = { onQuality(if (quality == AudioQuality.Best) AudioQuality.DataSaver else AudioQuality.Best) },
-                modifier = Modifier.semantics { contentDescription = "Quality · $qualityLabel" }
+            Row(
+                Modifier.heightIn(min = OndaviSpace.touch).clip(OndaviShape.control)
+                    .background(OndaviColor.raised)
+                    .semantics { contentDescription = "Quality · $qualityLabel" }
+                    .ondaviClickable(role = Role.Button) {
+                        onQuality(if (quality == AudioQuality.Best) AudioQuality.DataSaver else AudioQuality.Best)
+                    }.padding(horizontal = OndaviSpace.small),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(OndaviSpace.half)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Quality", style = OndaviType.caption, color = OndaviColor.muted)
-                    Text(qualityLabel, style = OndaviType.action)
-                }
+                Icon(BrowseQualityIcon, null, Modifier.size(OndaviSpace.smallIcon), tint = OndaviColor.muted)
+                Text(qualityLabel, style = OndaviType.caption)
             }
         }
         GlassDivider(Modifier.padding(horizontal = OndaviSpace.screen))
         if (searching && results.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(state = scroll, contentPadding = PaddingValues(top = OndaviSpace.small, bottom = OndaviSpace.medium)) {
+            if (query.isBlank() && moods.isNotEmpty()) {
+                item("browse-moods") {
+                    MoodRail(moods, stacked = true) {
+                        focus.clearFocus()
+                        onOpen(it)
+                    }
+                }
+            }
             if (query.isBlank() && recents.isNotEmpty()) {
                 item("recents") {
                     CatalogSectionHeading("Recent searches", "Clear", onClearRecents)
@@ -284,6 +314,7 @@ internal fun CatalogSearch(
 
 private val RecentSearchIcon =
     playerIcon("Recent search", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2", filled = false)
+private val SearchSubmitIcon = playerIcon("Search", "M4 12h15m-6-6 6 6-6 6", filled = false)
 
 @Composable
 private fun SearchReleaseMenu(

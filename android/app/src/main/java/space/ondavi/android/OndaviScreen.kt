@@ -138,8 +138,9 @@ internal fun OndaviScreen(
     var discovery by remember(music) { mutableStateOf<DiscoveryHome?>(null) }
     var discoveryFailed by remember(music) { mutableStateOf(false) }
     var discoveryAttempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(music, canSearch, tab, discoveryAttempt) {
-        if (canSearch && music != null && tab == Tab.Home && discovery == null) {
+    val showDiscovery = canSearch && tab != Tab.Library
+    LaunchedEffect(music, showDiscovery, discoveryAttempt) {
+        if (showDiscovery && music != null && discovery == null) {
             discoveryFailed = false
             try {
                 discovery = music.discovery()
@@ -551,7 +552,8 @@ internal fun OndaviScreen(
                                 onSaveAlbum = if (snapshot == null) null else ({ album, save ->
                                     write { library.setAlbumSaved(album, save) }
                                 }),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                moods = discovery?.moods.orEmpty()
                             )
                             tab != Tab.Library && music != null && networkState.offline -> OfflineHome(
                                 offline, networkState, snapshot?.history.orEmpty(), loader, actions, liked, controller != null,

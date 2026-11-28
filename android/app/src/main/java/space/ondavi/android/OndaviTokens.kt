@@ -52,6 +52,12 @@ internal object OndaviSpace {
     val songCover = 200.dp
     val releaseCover = 240.dp
     val reorderEdge = 64.dp
+    val featureWidth = 288.dp
+    val featureHeight = 216.dp
+    val homeCoverWidth = 168.dp
+    val moodTileWidth = 156.dp
+    val moodTileHeight = 86.dp
+    val libraryActionHeight = 88.dp
 }
 
 internal object OndaviShape {
@@ -97,6 +103,14 @@ internal object OndaviColor {
     val playerArtworkMiddleScrim = Color(0xad101119)
     val playerArtworkEndScrim = Color(0xf00b0b10)
     const val playerBackdropOpacity = 0.72f
+    val featureScrim = Color(0xf3131621)
+    val violet = Color(0xff392b5d)
+    val marine = Color(0xff164e61)
+    val ruby = Color(0xff702e48)
+    val amber = Color(0xff744421)
+    val moss = Color(0xff2a5648)
+    val cobalt = Color(0xff2d4380)
+    val artworkShine = Color.White.copy(alpha = 0.25f)
 
     val material = darkColorScheme(
         primary = accent, onPrimary = ink,
