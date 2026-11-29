@@ -79,7 +79,7 @@ abstract class GenerateAndroidReleaseNotes @Inject constructor(
     private val execOperations: ExecOperations
 ) : DefaultTask() {
     @get:Internal
-    abstract val repository: DirectoryProperty
+    abstract val mobileProject: DirectoryProperty
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
@@ -87,14 +87,14 @@ abstract class GenerateAndroidReleaseNotes @Inject constructor(
     @TaskAction
     fun generate() {
         execOperations.exec {
-            workingDir(repository.get().asFile)
+            workingDir(mobileProject.get().asFile)
             commandLine("node", "scripts/build-android-changelog.mjs", outputDirectory.get().asFile.absolutePath)
         }
     }
 }
 
 val generateAndroidReleaseNotes = tasks.register<GenerateAndroidReleaseNotes>("generateAndroidReleaseNotes") {
-    repository.set(rootProject.layout.projectDirectory.dir(".."))
+    mobileProject.set(rootProject.layout.projectDirectory)
     outputs.upToDateWhen { false }
 }
 

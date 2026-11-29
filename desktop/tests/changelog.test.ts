@@ -6,7 +6,7 @@ import {
   collectEntries,
   parseReleaseNotes,
   parseTagVersion
-} from '../scripts/build-changelog.mjs'
+} from '../../scripts/release-changelog.mjs'
 import { previousVersion, unseenEntries } from '../src/shared/changelog'
 
 let failures = 0

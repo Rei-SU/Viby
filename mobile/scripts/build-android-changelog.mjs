@@ -3,10 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { collectEntries } from '../desktop/scripts/build-changelog.mjs'
-import { checkReleaseNotes } from './check-release-notes.mjs'
+import { collectEntries } from '../../scripts/release-changelog.mjs'
+import { checkReleaseNotes } from '../../scripts/check-release-notes.mjs'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const mobile = join(dirname(fileURLToPath(import.meta.url)), '..')
+const root = join(mobile, '..')
 const tagPrefix = 'android-v'
 const versionPattern = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/
 const tagSignature = /-----BEGIN (PGP SIGNATURE|SSH SIGNATURE|SIGNED MESSAGE)-----\r?\n[\s\S]*?\r?\n-----END \1-----\s*$/
@@ -69,7 +70,7 @@ try {
     throw new Error(`Release notes for ${tagPrefix}${version} contain no displayable entries.`)
   }
 
-  const output = process.argv[2] ?? join(root, 'android', 'app', 'build', 'generated', 'androidReleaseNotes')
+  const output = process.argv[2] ?? join(mobile, 'app', 'build', 'generated', 'androidReleaseNotes')
   const file = join(output, 'android-release-notes.json')
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, `${JSON.stringify({ entries }, null, 2)}\n`)
