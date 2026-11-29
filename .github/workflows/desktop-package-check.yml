@@ -67,6 +67,9 @@ jobs:
 
       - name: Build both macOS installers
         if: runner.os == 'macOS'
+        env:
+          # Exercise the ad-hoc bundle seal without signing credentials.
+          CSC_FOR_PULL_REQUEST: 'true'
         run: npm run dist:mac -- --publish never
 
       - name: Verify macOS bundle seals and filenames
