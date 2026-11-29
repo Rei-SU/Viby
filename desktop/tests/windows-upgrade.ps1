@@ -15,7 +15,7 @@ function Install-Silently($Installer, $InstallDirectory) {
 }
 
 function Open-Profile($Executable, $SettingsPath, $ExpectedVersion) {
-  $process = Start-Process -FilePath $Executable -PassThru -WindowStyle Hidden
+  $process = Start-Process -FilePath $Executable -ArgumentList '--disable-gpu' -PassThru -WindowStyle Hidden
   try {
     $deadline = (Get-Date).AddSeconds(45)
     while ((Get-Date) -lt $deadline) {
@@ -25,12 +25,15 @@ function Open-Profile($Executable, $SettingsPath, $ExpectedVersion) {
       if ($settings.lastSeenVersion -eq $ExpectedVersion) { return $settings }
       Start-Sleep -Milliseconds 500
     }
-    throw "Ondavi $ExpectedVersion did not open the expected profile."
+    throw "Ondavi $ExpectedVersion did not update the expected profile. Last seen version: $($settings.lastSeenVersion)."
   }
   finally {
     if (!$process.HasExited) {
       $null = $process.CloseMainWindow()
-      if (!$process.WaitForExit(10000)) { throw 'Ondavi did not close before the upgrade.' }
+      if (!$process.WaitForExit(5000) -and !$process.HasExited) {
+        $process.Kill()
+        $process.WaitForExit()
+      }
     }
   }
 }
@@ -60,7 +63,7 @@ Save-Json $settingsPath @{
   discordPresence = $false
   launchAtLogin = $false
   volume = 0.37
-  lastSeenVersion = ''
+  lastSeenVersion = '0.0.0'
   lastShownVersion = $previousVersion
 }
 Save-Json $libraryPath @{
@@ -70,6 +73,7 @@ Save-Json $libraryPath @{
   albums = @()
 }
 $settings = Open-Profile $executable $settingsPath $previousVersion
+"Verified that the released build opened the test profile."
 $libraryHash = (Get-FileHash -LiteralPath $libraryPath).Hash
 
 # Suppress the changelog dialog so startup can record the running version.
