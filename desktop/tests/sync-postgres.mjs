@@ -142,7 +142,46 @@ try {
     await reader.query('rollback')
   }
 
-  console.log('PostgreSQL sync checks passed: grants, RLS, concurrent commits, bounds, clock clamp and rejected writes.')
+  const offlineRecord = 'offline-retention'
+  const deletedAt = Date.now() - 92 * 86_400_000
+  await asAccount(reader, accountA)
+  const original = await push(reader, record(offlineRecord, { updated_at: deletedAt - 1 }))
+  const deletion = await push(reader, record(offlineRecord, {
+    updated_at: deletedAt, payload: null, deleted: true
+  }))
+  assert.equal(original.rowCount, 1)
+  assert.equal(deletion.rowCount, 1)
+  await reader.query('commit')
+
+  await admin.query(
+    "update public.sync_records set updated_server_at = now() - interval '92 days' where user_id = $1 and record_id = $2",
+    [accountA, offlineRecord]
+  )
+  await admin.query('begin')
+  await admin.query('set local role service_role')
+  const pruned = await admin.query('select public.prune_sync_tombstones() as count')
+  await admin.query('commit')
+  assert.equal(Number(pruned.rows[0].count), 0, 'the legacy cleanup call retains aged tombstones')
+
+  await asAccount(reader, accountA)
+  const readSince = () => reader.query(
+    'select deleted, payload, rev from public.sync_records where record_id = $1 and rev > $2',
+    [offlineRecord, original.rows[0].rev]
+  )
+  assert.deepEqual((await readSince()).rows, [{
+    deleted: true, payload: {}, rev: deletion.rows[0].rev
+  }], 'a client returning after 92 days can pull the deletion')
+  assert.equal((await push(reader, record(offlineRecord, {
+    updated_at: deletedAt - 1, device_id: 'offline-device'
+  }))).rowCount, 0, 'the returning device cannot resurrect a stale record')
+  assert.equal((await readSince()).rows[0].deleted, true, 'the deletion still wins')
+  assert.equal((await push(reader, record(offlineRecord, {
+    device_id: 'offline-device'
+  }))).rowCount, 1, 'a new intentional re-add succeeds')
+  assert.equal((await readSince()).rows[0].deleted, false)
+  await reader.query('commit')
+
+  console.log('PostgreSQL sync checks passed: grants, RLS, concurrent commits, bounds, clock clamp, rejected writes and long-offline deletion retention.')
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()))
   await db.stop()
