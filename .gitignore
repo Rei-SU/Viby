@@ -10,14 +10,14 @@ coverage/
 .eslintcache
 
 # Generated release notes baked into the build from the annotated tags
-resources/changelog.json
+desktop/resources/changelog.json
 
 # Managed yt-dlp binary is provisioned at runtime, never committed
-resources/bin/yt-dlp*
-resources/bin/*.exe
+desktop/resources/bin/yt-dlp*
+desktop/resources/bin/*.exe
 
 # Vendored CPython (~110 MB) is fetched by `npm run runtime`, never committed.
-resources/python/
+desktop/resources/python/
 
 # Agent scratch space: throwaway scripts and notes, never committed
 .context/

@@ -2,7 +2,7 @@
  * Release notes lint. Run:
  *   node tests/unit.mjs release-notes
  */
-import { checkReleaseNotes } from '../scripts/check-release-notes.mjs'
+import { checkReleaseNotes } from '../../scripts/check-release-notes.mjs'
 
 let failures = 0
 function check(label: string, ok: boolean, detail = ''): void {

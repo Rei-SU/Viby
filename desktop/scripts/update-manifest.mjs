@@ -2,13 +2,13 @@
 /**
  * Ed25519 signing for update manifests.
  *
- *   node scripts/update-manifest.mjs generate
+ *   node desktop/scripts/update-manifest.mjs generate
  *     Creates a keypair:
- *       - public key -> src/main/update-key.ts   (commit this)
+ *       - public key -> desktop/src/main/update-key.ts   (commit this)
  *       - private key -> ~/.config/viby/update-key.pem (never commit)
  *
  *   VIBY_UPDATE_KEY="$(cat ~/.config/viby/update-key.pem)" \
- *     node scripts/update-manifest.mjs sign <dir>
+ *     node desktop/scripts/update-manifest.mjs sign <dir>
  *     Writes <dir>/update-manifest.json covering the installers in <dir>.
  *
  * The release workflow runs the second form with the key from repository
@@ -40,7 +40,7 @@ async function sha256(file) {
 }
 
 async function generate() {
-  const keyModule = resolve('src/main/update-key.ts')
+  const keyModule = new URL('../src/main/update-key.ts', import.meta.url)
   const keyFile = join(homedir(), '.config', 'viby', 'update-key.pem')
   const previous = await readFile(keyModule, 'utf8').catch(() => '')
   const pinned = /UPDATE_PUBLIC_KEY = '([^']*)'/.exec(previous)?.[1] ?? ''
@@ -75,7 +75,7 @@ async function generate() {
   await chmod(folder, 0o700)
   await chmod(keyFile, 0o600)
 
-  console.log(`Public key written to src/main/update-key.ts — commit it.`)
+  console.log(`Public key written to desktop/src/main/update-key.ts — commit it.`)
   console.log(`Private key written to ${keyFile} (never commit it).`)
   console.log('')
   console.log('Add it to GitHub: Settings -> Secrets and variables -> Actions -> New repository secret')
@@ -92,7 +92,7 @@ async function signRelease(dir) {
     process.exit(1)
   }
 
-  const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const files = {}
   for (const name of (await readdir(dir)).sort()) {
     if (!INSTALLER_RE.test(name)) continue
@@ -113,8 +113,8 @@ async function main() {
   if (command === 'generate') return generate()
   if (command === 'sign' && argument) return signRelease(resolve(argument))
   console.error('Usage:')
-  console.error('  node scripts/update-manifest.mjs generate')
-  console.error('  node scripts/update-manifest.mjs sign <artifact-dir>')
+  console.error('  node desktop/scripts/update-manifest.mjs generate')
+  console.error('  node desktop/scripts/update-manifest.mjs sign <artifact-dir>')
   process.exit(1)
 }
 

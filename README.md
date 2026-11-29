@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="resources/icon.png" width="84" alt="Ondavi" />
+  <img src="desktop/resources/icon.png" width="84" alt="Ondavi" />
 </p>
 
 <h1 align="center">Ondavi</h1>
@@ -81,7 +81,7 @@ Requirements: **Node.js 22.12+** (required by Electron 45), npm, and the platfor
 
 ```bash
 git clone https://github.com/Rei-SU/Viby.git ondavi
-cd ondavi
+cd ondavi/desktop
 npm install
 npm run runtime   # fetch the pinned playback runtime (once)
 npm run dev

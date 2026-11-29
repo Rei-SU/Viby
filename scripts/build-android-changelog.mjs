@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { collectEntries } from './build-changelog.mjs'
+import { collectEntries } from '../desktop/scripts/build-changelog.mjs'
 import { checkReleaseNotes } from './check-release-notes.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -55,7 +55,7 @@ function validateRelease(version, tags) {
 }
 
 try {
-  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const { version } = JSON.parse(readFileSync(join(root, 'desktop', 'package.json'), 'utf8'))
   const tags = readTags()
   if (requireCurrent) validateRelease(version, tags)
 
