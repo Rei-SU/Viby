@@ -311,6 +311,8 @@ export type HistoryEntry = {
   durationSec?: number
   playedAt: number
   completion: number
+  /** Actual audio played, in milliseconds. Older plays store completion only. */
+  listenedMs?: number
   thumbnail?: string
 }
 

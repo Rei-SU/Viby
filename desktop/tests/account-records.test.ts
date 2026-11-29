@@ -21,8 +21,9 @@ import {
 import { lib, setActiveLibrary } from '../src/main/library'
 import { setSettings, settings } from '../src/main/settings'
 import { recordKey } from '../src/main/account/compare'
-import sharedRecords from '../../backend/contracts/account-wire/records.json'
 import type { OutboxRecord } from '../src/main/account/outbox'
+import sharedRecords from '../../backend/contracts/account-wire/records.json'
+import { summarizeHistory } from '../src/shared/listening'
 
 let failures = 0
 function check(label: string, ok: boolean, detail = ''): void {
@@ -307,10 +308,14 @@ console.log('\nhistory union:')
   check('the union is newest first', times.every((value, i) => i === 0 || times[i - 1]! >= value))
   check('the local play survives', lib().history(100).some((entry) => entry.trackId === 'union-local'))
 
-  applyRemoteRecords([rec('history', 'union-a:1000', history('union-a', 1000, 'A renamed'), 1000)])
+  applyRemoteRecords([rec('history', 'union-a:1000',
+    { ...history('union-a', 1000, 'A renamed'), listenedMs: 44_500 }, 1000)])
   const duplicates = lib().history(100).filter((entry) => entry.trackId === 'union-a')
   check('re-applying one play does not duplicate it', duplicates.length === 1, String(duplicates.length))
   check('the newer payload replaces the row', duplicates[0]?.title === 'A renamed')
+  const roundTripped = readLocalRecords().get(recordKey('history', 'union-a:1000'))?.payload as HistoryEntry | undefined
+  check('actual listening time and legacy completion survive the same sync record round-trip',
+    roundTripped?.listenedMs === 44_500 && roundTripped.completion === 0.5)
 
   applyRemoteRecords([rec('history', 'union-b:3000', null, 4000, 'd', true)])
   check('a history tombstone deletes exactly that play', !lib().history(100).some((entry) => entry.trackId === 'union-b' && entry.playedAt === 3000))
@@ -383,6 +388,8 @@ console.log('\nAndroid and desktop wire fixture:')
     'aaaaaaaaaaa,bbbbbbbbbbb')
   check('favorite and saved release IDs match the shared fixture', lib().favorites()[0]?.id === 'aaaaaaaaaaa' &&
     lib().albums()[0]?.id === 'MPREshared')
+  const summary = summarizeHistory(lib().history(), 1_700_000_000_000)
+  check('both apps count 125 listening seconds from measured and legacy records', summary.totalSeconds === 125)
   setActiveLibrary(null)
 }
 
