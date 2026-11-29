@@ -230,6 +230,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VIBY_UPDATE_KEY: ${{ secrets.VIBY_UPDATE_KEY }}
         run: |
+          if [ ! -f desktop/src/main/update-key.ts ]; then
+            echo "::error::Cannot find the desktop update key module."
+            exit 1
+          fi
           if [ -z "$VIBY_UPDATE_KEY" ]; then
             # A pinned public key means every installed build requires a signed
             # manifest (release-feed.ts fails closed). Publishing anyway creates
