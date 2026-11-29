@@ -1382,7 +1382,7 @@ class Player {
     this.writeHistory()
   }
 
-  /** Refresh the entry written at the threshold with the latest completion. */
+  /** Refresh the progress and listening time of the same play. */
   private updateHistory(): void {
     if (this.historyPlayedAt === null) return
     this.writeHistory()
@@ -1413,6 +1413,7 @@ class Player {
         durationSec: track.durationSec,
         playedAt,
         completion,
+        listenedMs: Math.round(this.playedSeconds * 1000),
         thumbnail: track.thumbnail
       })
       // A new play has to show up in Recently played while it is still playing;

@@ -43,7 +43,10 @@ export function summarizeHistory(history: HistoryEntry[], since: number): Listen
     const key = `name:${name.toLowerCase()}`
     const duration = Number.isFinite(entry.durationSec) ? Math.max(0, entry.durationSec ?? 0) : 0
     const completion = Number.isFinite(entry.completion) ? Math.min(1, Math.max(0, entry.completion)) : 0
-    const seconds = Math.round(duration * completion)
+    const listened = entry.listenedMs
+    const seconds = typeof listened === 'number' && Number.isSafeInteger(listened) && listened >= 0
+      ? Math.round(listened / 1000)
+      : Math.round(duration * completion)
     const previous = artists.get(key)
     const artist = previous ?? {
       key,

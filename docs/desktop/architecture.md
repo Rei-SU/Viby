@@ -519,6 +519,8 @@ of being overwritten by defaults. Account deletion removes that account's local
 root. A recovery code sets the `recovery` state and pauses sync until
 `updatePassword` replaces the password.
 
+The listening history payload carries optional `listenedMs` for actual elapsed playback. Desktop and Android use it for listening totals when present and retain the duration-and-completion estimate for older records. Playback position and listening time are recorded separately so seeking keeps the same history identity and the totals reflect only audio played.
+
 Backend sources live in `supabase/`: the migration creates `sync_records` with
 RLS and `sync_push`, and `functions/delete-account` erases the auth user with the
 service role. The backend is encrypted at rest, **not** end-to-end encrypted —

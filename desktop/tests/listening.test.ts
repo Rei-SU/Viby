@@ -80,6 +80,13 @@ const history: HistoryEntry[] = [
 const summary = summarizeHistory(history, NOW - WEEK)
 check('summary filters to the last seven days', summary.plays === 5 && summary.uniqueTracks === 4, JSON.stringify(summary))
 check('listening time uses duration and completion', summary.totalSeconds === 900, `${summary.totalSeconds}s`)
+const mixedTotals = summarizeHistory([
+  { ...history[0], completion: 0.95, listenedMs: 44_500 },
+  history[1],
+  { ...history[2], listenedMs: -1000 }
+], NOW - WEEK)
+check('measured listening time overrides seek progress and legacy rows keep the estimate',
+  mixedTotals.totalSeconds === 445, `${mixedTotals.totalSeconds}s`)
 check('artist totals and ordering are correct', summary.artists[0]?.name === 'Alpha' && summary.artists[0]?.seconds === 500, JSON.stringify(summary.artists))
 check('artist song counts are unique', summary.artists[0]?.tracks === 2, `${summary.artists[0]?.tracks}`)
 check('play counts include repeats', summary.artists[0]?.plays === 3, `${summary.artists[0]?.plays}`)
