@@ -60,15 +60,12 @@ jobs:
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          adb start-server
-
-      - name: Install compile SDK and build tools
-        run: sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0'
 
       - name: Build and test on Android 36
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: '36'
+          api-level: '37.0'
+          system-image-api-level: '36'
           target: google_apis
           arch: x86_64
           working-directory: mobile
