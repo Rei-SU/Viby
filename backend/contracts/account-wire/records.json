@@ -1,0 +1,93 @@
+[
+  {
+    "kind": "favorite",
+    "record_id": "aaaaaaaaaaa",
+    "payload": {
+      "id": "aaaaaaaaaaa",
+      "title": "Shared song",
+      "artist": "Primary Artist, Featured Artist",
+      "artistId": "UCprimary",
+      "artistParts": [
+        {"text": "Primary Artist", "artistId": "UCprimary", "entity": "artist"},
+        {"text": ", "},
+        {"text": "Featured Artist", "entity": "artist"}
+      ],
+      "album": "Shared album",
+      "albumId": "MPREshared",
+      "durationSec": 200,
+      "thumbnail": "https://example.com/cover.png",
+      "videoType": "audio"
+    }
+  },
+  {
+    "kind": "playlist_track",
+    "record_id": "00000000-0000-4000-8000-000000000001:bbbbbbbbbbb",
+    "payload": {
+      "playlistId": "00000000-0000-4000-8000-000000000001",
+      "track": {"id": "bbbbbbbbbbb", "title": "Second song", "artist": "Primary Artist", "durationSec": 160},
+      "position": 0.75
+    }
+  },
+  {
+    "kind": "playlist",
+    "record_id": "00000000-0000-4000-8000-000000000001",
+    "payload": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Shared playlist",
+      "createdAt": 1700000000000,
+      "updatedAt": 1700000002000
+    }
+  },
+  {
+    "kind": "playlist_track",
+    "record_id": "00000000-0000-4000-8000-000000000001:aaaaaaaaaaa",
+    "payload": {
+      "playlistId": "00000000-0000-4000-8000-000000000001",
+      "track": {"id": "aaaaaaaaaaa", "title": "Shared song", "artist": "Primary Artist", "durationSec": 200},
+      "position": 0.25
+    }
+  },
+  {
+    "kind": "album",
+    "record_id": "MPREshared",
+    "payload": {
+      "id": "MPREshared",
+      "title": "Shared album",
+      "artist": "Primary Artist",
+      "artistId": "UCprimary",
+      "releaseType": "EP",
+      "year": "2026",
+      "savedAt": 1700000001000
+    }
+  },
+  {
+    "kind": "history",
+    "record_id": "aaaaaaaaaaa:1700000003000",
+    "payload": {
+      "trackId": "aaaaaaaaaaa",
+      "title": "Shared song",
+      "artist": "Primary Artist",
+      "durationSec": 200,
+      "playedAt": 1700000003000,
+      "completion": 0.95,
+      "listenedMs": 44500
+    }
+  },
+  {
+    "kind": "history",
+    "record_id": "bbbbbbbbbbb:1700000004000",
+    "payload": {
+      "trackId": "bbbbbbbbbbb",
+      "title": "Second song",
+      "artist": "Primary Artist",
+      "durationSec": 160,
+      "playedAt": 1700000004000,
+      "completion": 0.5
+    }
+  },
+  {
+    "kind": "setting",
+    "record_id": "audioQuality",
+    "payload": {"value": "data-saver"}
+  }
+]

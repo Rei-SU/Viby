@@ -1,0 +1,100 @@
+name: Android Release APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  apk:
+    name: Build and verify signed Android APK
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: android-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: Verify Android version and release notes
+        env:
+          ONDAVI_REQUIRE_ANDROID_CHANGELOG: '1'
+        run: node mobile/scripts/build-android-changelog.mjs
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0'
+
+      - name: Build unsigned release
+        working-directory: mobile
+        env:
+          ONDAVI_REQUIRE_ANDROID_CHANGELOG: '1'
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Align, sign, and verify APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Configure ANDROID_KEYSTORE_BASE64 in the android-release environment}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Configure ANDROID_KEYSTORE_PASSWORD in the android-release environment}"
+          : "${ANDROID_KEY_ALIAS:?Configure ANDROID_KEY_ALIAS in the android-release environment}"
+          : "${ANDROID_KEY_PASSWORD:?Configure ANDROID_KEY_PASSWORD in the android-release environment}"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk_dir="$GITHUB_WORKSPACE/dist/android-release"
+          apk_name=Ondavi-android.apk
+
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/ondavi-signing.XXXXXXXX")"
+          keystore="$signing_dir/release.keystore"
+          aligned="$signing_dir/aligned.apk"
+          trap 'rm -f -- "$keystore" "$aligned"; rmdir -- "$signing_dir"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset ANDROID_KEYSTORE_BASE64
+
+          mkdir -p -- "$apk_dir"
+          "$build_tools/zipalign" -P 16 -f 4 \
+            mobile/app/build/outputs/apk/release/app-release-unsigned.apk "$aligned"
+          "$build_tools/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --v4-signing-enabled false --out "$apk_dir/$apk_name" "$aligned"
+          unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk_dir/$apk_name"
+          "$build_tools/zipalign" -c -P 16 4 "$apk_dir/$apk_name"
+
+          cd "$apk_dir"
+          sha256sum --binary "$apk_name" > "$apk_name.sha256"
+          sha256sum --check "$apk_name.sha256"
+
+      - name: Upload verified Android artifacts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: android-release-apk
+          path: |
+            dist/android-release/Ondavi-android.apk
+            dist/android-release/Ondavi-android.apk.sha256
+          if-no-files-found: error

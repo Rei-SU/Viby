@@ -2,7 +2,7 @@ name: Release
 
 # Push a v* tag -> build macOS (Intel + Apple Silicon) and Windows and publish
 # everything to a GitHub Release for that tag. To cut a release:
-#   1. Bump version in package.json and commit (it must match the tag).
+#   1. Bump version in desktop/package.json and commit (it must match the tag).
 #   2. Write user-facing notes, then tag and push:
 #      git tag -a vX.Y.Z --cleanup=verbatim -F notes.md
 #      git push origin vX.Y.Z
@@ -39,7 +39,7 @@ jobs:
       - name: Verify the tag matches package.json
         run: |
           TAG="${GITHUB_REF_NAME}"
-          VERSION="v$(node -p "require('./package.json').version")"
+          VERSION="v$(node -p "require('./desktop/package.json').version")"
           if [ "$TAG" != "$VERSION" ]; then
             echo "::error::Tag $TAG doesn't match package.json version $VERSION. Bump the version, commit, then push a new tag."
             exit 1
@@ -54,7 +54,7 @@ jobs:
           git fetch --tags --force --quiet
           git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > release-notes.md
           node scripts/check-release-notes.mjs release-notes.md
-          PREVIOUS=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          PREVIOUS=$(git describe --tags --match 'v*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
           if [ -n "$PREVIOUS" ]; then
             printf '\n---\n\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' \
               "$GITHUB_REPOSITORY" "$PREVIOUS" "$GITHUB_REF_NAME" >> release-notes.md
@@ -87,6 +87,9 @@ jobs:
     name: macOS (Intel + Apple Silicon)
     needs: prepare-release
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: desktop
     steps:
       # Full history so scripts/build-changelog.mjs can read every version tag
       # and bake the release notes into the app.
@@ -98,12 +101,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
       - name: Cache Electron binaries
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/electron
-          key: ${{ runner.os }}-electron-${{ hashFiles('package-lock.json') }}
+          key: ${{ runner.os }}-electron-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Install dependencies
         run: npm ci
@@ -155,6 +159,9 @@ jobs:
     name: Windows (x64)
     needs: prepare-release
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
     steps:
       # Full history so scripts/build-changelog.mjs can read every version tag
       # and bake the release notes into the app.
@@ -166,12 +173,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
       - name: Cache Electron binaries
         uses: actions/cache@v4
         with:
           path: ~/AppData/Local/electron/Cache
-          key: ${{ runner.os }}-electron-${{ hashFiles('package-lock.json') }}
+          key: ${{ runner.os }}-electron-${{ hashFiles('desktop/package-lock.json') }}
 
       - name: Install dependencies
         run: npm ci
@@ -214,7 +222,7 @@ jobs:
             --pattern "Viby-*" -R "$GITHUB_REPOSITORY"
 
       # Releases are signed when the signing key secret exists. If the public
-      # key is committed in src/main/update-key.ts but this secret is missing,
+      # key is committed in desktop/src/main/update-key.ts but this secret is missing,
       # installed builds will reject the release — that is the point: a release
       # without a manifest must not be able to bypass verification.
       - name: Sign the update manifest
@@ -222,19 +230,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VIBY_UPDATE_KEY: ${{ secrets.VIBY_UPDATE_KEY }}
         run: |
+          if [ ! -f desktop/src/main/update-key.ts ]; then
+            echo "::error::Cannot find the desktop update key module."
+            exit 1
+          fi
           if [ -z "$VIBY_UPDATE_KEY" ]; then
             # A pinned public key means every installed build requires a signed
             # manifest (release-feed.ts fails closed). Publishing anyway creates
             # a release no existing install can update to.
-            if grep -Eq "UPDATE_PUBLIC_KEY = '[^']+'" src/main/update-key.ts; then
-              echo "::error::VIBY_UPDATE_KEY is not set, but src/main/update-key.ts pins a public key."
+            if grep -Eq "UPDATE_PUBLIC_KEY = '[^']+'" desktop/src/main/update-key.ts; then
+              echo "::error::VIBY_UPDATE_KEY is not set, but desktop/src/main/update-key.ts pins a public key."
               echo "Refusing to publish an update that every installed build will reject."
               exit 1
             fi
             echo "::warning::VIBY_UPDATE_KEY is not set — publishing without a signed update manifest."
             exit 0
           fi
-          node scripts/update-manifest.mjs sign artifacts
+          node desktop/scripts/update-manifest.mjs sign artifacts
           gh release upload "$GITHUB_REF_NAME" artifacts/update-manifest.json \
             -R "$GITHUB_REPOSITORY" --clobber
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="resources/icon.png" width="84" alt="Ondavi" />
+  <img src="desktop/resources/icon.png" width="84" alt="Ondavi" />
 </p>
 
 <h1 align="center">Ondavi</h1>
@@ -75,13 +75,19 @@ Download the latest release with the badges above: **Apple silicon** for an M-se
 - Manual search for import rows that don't match on their own, plus album and single links in the importer
 - Drag-to-reorder playlists and virtualized lists for very long playlists
 
+## Repository layout
+
+- [Desktop](desktop/) contains Electron for Windows and macOS. See the [desktop architecture](docs/desktop/architecture.md) and [test guide](docs/desktop/TESTING.md).
+- [Mobile](mobile/) contains the Android Gradle project. See the [Android architecture](docs/mobile/android-architecture.md).
+- [Backend](backend/) contains [Supabase](backend/supabase/README.md) and the account contract shared by both apps.
+
 ## Build from source
 
 Requirements: **Node.js 22.12+** (required by Electron 45), npm, and the platform you are building for.
 
 ```bash
 git clone https://github.com/Rei-SU/Viby.git ondavi
-cd ondavi
+cd ondavi/desktop
 npm install
 npm run runtime   # fetch the pinned playback runtime (once)
 npm run dev
@@ -108,7 +114,7 @@ Ondavi is intentionally small and opinionated, and contributions are welcome.
 
 - Open an issue before a large feature or refactor; small fixes can go straight to a PR.
 - Keep PRs focused, match the existing Svelte/TypeScript style, and keep the UI monochrome.
-- Run `npm run typecheck` and the suites in [TESTING.md](TESTING.md) for the files you changed.
+- Run `npm run typecheck` and the suites in [TESTING.md](docs/desktop/TESTING.md) for the files you changed.
 - No ads, paywalls, tracking, telemetry or bundled credentials — ever. Accounts are optional and exist only as a home for backup and sync; they never unlock playback.
 - Don't commit `.env` files, cookies, downloaded audio or the vendored runtime.
 

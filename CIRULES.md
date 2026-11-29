@@ -108,7 +108,7 @@ Write for the person who finds this commit via `git blame` during an incident:
 
 Do not narrate the diff ("changed X to Y"). Do not write "as discussed" — link
 the issue. Decisions that are expensive to reverse (data formats, IPC
-contracts, runtime layout) MUST be recorded in [`PLAN.md`](PLAN.md) or a short
+contracts, runtime layout) MUST be recorded in [`PLAN.md`](docs/desktop/PLAN.md) or a short
 ADR, not only in a commit message.
 
 ### 1.7 Prohibited
@@ -116,7 +116,7 @@ ADR, not only in a commit message.
 - `wip`, `save`, `backup`, `tmp`, `more fixes`, `.`, `asdf`.
 - Fixing your own previous commit in a new commit ("fix the fix", "oops").
   Use `--amend` (unpushed) or `rebase -i` (pushed, unreleased).
-- Generated output: `dist/`, `out/`, `node_modules/`, `resources/python/`.
+- Generated output: `dist/`, `out/`, `node_modules/`, `desktop/resources/python/`.
 - Secrets, tokens, `.env` files, absolute machine paths, personal data.
 - Merge noise from `git pull`. Configure once:
   ```bash
@@ -226,9 +226,9 @@ A subject MUST be understandable with zero context, six months later.
 ### 2.4 Review
 
 - Reviewers approve the *behaviour and the reasoning*, not just the syntax.
-- Anything touching `src/shared/**`, `src/preload/**`, the IPC surface or the
+- Anything touching `desktop/src/shared/**`, `desktop/src/preload/**`, the IPC surface or the
   player state machine needs a second pair of eyes and the full test suite
-  (see [`TESTING.md`](TESTING.md)).
+  (see [`TESTING.md`](docs/desktop/TESTING.md)).
 - Review within one business day; a stalled PR is a stalled project.
 - Never force-push a branch someone else is reviewing without saying so.
 
@@ -265,16 +265,16 @@ Versions are ordered numerically, left to right, and a version is never reused.
 
 ### 3.2 Single source of truth
 
-`package.json` is authoritative. The tag MUST be `v` + that exact version;
+`desktop/package.json` is authoritative. The tag MUST be `v` + that exact version;
 [`.github/workflows/release.yml`](.github/workflows/release.yml) fails on
 purpose before building if they disagree.
 
 ```bash
-node -p "require('./package.json').version"   # 0.1.0
+node -p "require('./desktop/package.json').version"   # 0.1.0
 git tag -l --points-at HEAD                   # v0.1.0
 ```
 
-`package-lock.json` MUST be committed in the same commit as the version bump.
+`desktop/package-lock.json` MUST be committed in the same commit as the version bump.
 
 ### 3.3 While the app is 0.x
 
@@ -301,7 +301,7 @@ APIs are only part of it. Any of these is a breaking change:
 - the settings/store schema or its keys;
 - the on-disk library or download-manifest format;
 - IPC channel names or payload shapes between main and renderer;
-- the vendored runtime layout under `resources/python/` (paths, names);
+- the vendored runtime layout under `desktop/resources/python/` (paths, names);
 - the minimum supported macOS/Windows version;
 - the update contract (`latest.yml`) for already-installed clients.
 
@@ -373,7 +373,7 @@ When `main` has moved on and an installed version is broken:
 ```bash
 git switch -c fix/0.1.1 v0.1.0        # branch from the broken release
 # minimal fix only — no refactors
-npm version 0.1.1 --no-git-tag-version
+npm --prefix desktop version 0.1.1 --no-git-tag-version
 git commit -am "fix(player): ..."
 git tag -a v0.1.1 -m "Viby 0.1.1"
 git push origin fix/0.1.1 v0.1.1
@@ -395,7 +395,7 @@ The app now displays as Ondavi. The current release still uses Viby names for in
 
 Filenames are user-facing text. They answer "which file do I need?" — not
 "which build is this?". The version lives in the tag, the release title and
-`package.json`; repeating it in the filename adds noise, ages badly in links,
+`desktop/package.json`; repeating it in the filename adds noise, ages badly in links,
 and tells the user nothing they can act on.
 
 | Platform | File |
@@ -446,8 +446,8 @@ updates are noise.
 
 ```bash
 # 1. the bump is its own commit, nothing else in it
-npm version 0.2.0 --no-git-tag-version
-git add package.json package-lock.json
+npm --prefix desktop version 0.2.0 --no-git-tag-version
+git add desktop/package.json desktop/package-lock.json
 git commit -m "chore(release): 0.2.0"
 
 # 2. write the notes, tag the tested commit, push main and the tag together
@@ -462,11 +462,11 @@ git push origin main v0.2.0
 
 Before tagging:
 
-- [ ] `npm run typecheck` passes;
+- [ ] `npm --prefix desktop run typecheck` passes;
 - [ ] suites for everything touched pass (`TESTING.md`); full suite for
       shared contracts;
 - [ ] a hands-on pass of the changed flows;
-- [ ] `package.json` version matches the intended tag exactly;
+- [ ] `desktop/package.json` version matches the intended tag exactly;
 - [ ] no `wip`/`tmp` commits in the range: `git log --oneline vLAST..HEAD`;
 - [ ] the notes pass `node scripts/check-release-notes.mjs` and read well
       (see §4.3).
@@ -536,7 +536,7 @@ Open Anyway path. In-place macOS updates stay disabled until a Developer ID
 certificate and notarization are in place; installed builds still check GitHub
 Releases and open the matching DMG manually. Windows updates install in place
 while unsigned.
-This is documented in [`PLAN.md`](PLAN.md) §2.1; it MUST be mentioned in the
+This is documented in [`PLAN.md`](docs/desktop/PLAN.md) §2.1; it MUST be mentioned in the
 release notes of every macOS release while it remains true.
 
 ---
@@ -616,7 +616,7 @@ a week. Never paper over it with retries that are not reported.
 
 ### 6.5 Supply chain
 
-- `package-lock.json` is committed; CI installs with `npm ci`.
+- `desktop/package-lock.json` is committed; CI installs with `npm ci`.
 - The vendored CPython and `yt-dlp.pyz` are pinned by version (and checksum
   where `scripts/fetch-runtime.mjs` supports it); they are fetched at package
   time, never at runtime on the user's machine.
@@ -673,7 +673,7 @@ git commit --amend                      # wrong message, not pushed
 git rebase -i HEAD~3                    # squash before pushing
 git push --force-with-lease             # only your own branch
 git log --oneline v0.1.0..HEAD          # what will ship
-node -p "require('./package.json').version"
+node -p "require('./desktop/package.json').version"
 ```
 
 | You changed… | Ship |
@@ -691,9 +691,9 @@ version in any filename — the tag is the version (§3.13).
 **Release in four lines:**
 
 ```bash
-npm run typecheck && node tests/unit.mjs
-npm version 0.2.0 --no-git-tag-version
-git add package.json package-lock.json
+(cd desktop && npm run typecheck && node tests/unit.mjs)
+npm --prefix desktop version 0.2.0 --no-git-tag-version
+git add desktop/package.json desktop/package-lock.json
 git commit -m "chore(release): 0.2.0"
 git tag -a v0.2.0 -m "Viby 0.2.0" && git push origin main v0.2.0
 ```
