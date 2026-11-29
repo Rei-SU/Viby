@@ -76,6 +76,16 @@ jobs:
             -Pondavi.supabaseUrl=https://127.0.0.1:1
             -Pondavi.supabasePublishableKey=sb_publishable_ci_placeholder
 
+      - name: Upload Android APKs for pull request testing
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: android-test-apks
+          if-no-files-found: error
+          path: |
+            mobile/app/build/outputs/apk/debug/app-debug.apk
+            mobile/app/build/outputs/apk/release/app-release-unsigned.apk
+
       - name: Upload Android reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

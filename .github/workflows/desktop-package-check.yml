@@ -1,0 +1,92 @@
+name: Desktop package check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'desktop/**'
+      - 'backend/account-backend.json'
+      - 'scripts/release-changelog.mjs'
+      - '.github/workflows/desktop-package-check.yml'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-package-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows x64
+            runner: windows-latest
+          - platform: macOS Intel and Apple Silicon
+            runner: macos-15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: npm run dist:win -- --publish never
+
+      - name: Upload Windows packages
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-windows-x64
+          if-no-files-found: error
+          path: |
+            desktop/dist/Viby-windows-x64.exe
+            desktop/dist/Viby-windows-x64.exe.blockmap
+            desktop/dist/latest.yml
+
+      - name: Build both macOS installers
+        if: runner.os == 'macOS'
+        run: npm run dist:mac -- --publish never
+
+      - name: Verify macOS bundle seals and filenames
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac/Viby.app dist/mac-arm64/Viby.app; do
+            codesign --verify --strict --verbose=2 "$app"
+            plist="$app/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = Viby
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Ondavi
+          done
+          mv dist/Viby-macos-x64.dmg dist/Viby-macos-intel.dmg
+          mv dist/Viby-macos-arm64.dmg dist/Viby-macos-arm.dmg
+
+      - name: Upload macOS packages
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-macos
+          if-no-files-found: error
+          path: |
+            desktop/dist/Viby-macos-intel.dmg
+            desktop/dist/Viby-macos-arm.dmg
