@@ -10,8 +10,8 @@ on:
       - 'desktop/package.json'
       - 'scripts/release-changelog.mjs'
       - 'scripts/check-release-notes.mjs'
-      - 'desktop/src/shared/account-backend.json'
-      - 'desktop/tests/fixtures/**'
+      - 'backend/account-backend.json'
+      - 'backend/contracts/**'
   pull_request:
     paths:
       - 'mobile/**'
@@ -19,8 +19,8 @@ on:
       - 'desktop/package.json'
       - 'scripts/release-changelog.mjs'
       - 'scripts/check-release-notes.mjs'
-      - 'desktop/src/shared/account-backend.json'
-      - 'desktop/tests/fixtures/**'
+      - 'backend/account-backend.json'
+      - 'backend/contracts/**'
   workflow_dispatch:
 
 permissions:

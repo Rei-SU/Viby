@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import accountBackend from '../../../../backend/account-backend.json'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { normalizeOtpCode, OTP_MIN_LENGTH } from '@shared/account'
 import type { AccountCredentials, AccountStatus } from '@shared/account'
@@ -15,9 +16,9 @@ import { removeAccountData } from './library-root'
  * never leaves this machine unencrypted.
  */
 
-const SUPABASE_URL = 'https://pnemhyszhbgmhnaudpze.supabase.co'
+const SUPABASE_URL = accountBackend.url
 /** Publishable key: safe to ship, and all it can do is what row-level security allows. */
-const SUPABASE_KEY = 'sb_publishable_E7JV-TajoGD6HKektIy4tw_9JCVdNuy'
+const SUPABASE_KEY = accountBackend.publishableKey
 const STORAGE_KEY = 'viby-account'
 /**
  * Emails point at an HTTPS page, not the custom scheme: a server redirect to

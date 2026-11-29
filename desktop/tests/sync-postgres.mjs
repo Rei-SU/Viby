@@ -67,7 +67,7 @@ try {
     create table realtime.messages (extension text);
     alter table realtime.messages enable row level security;
   `)
-  const migrations = resolve(import.meta.dirname, '../../supabase/migrations')
+  const migrations = resolve(import.meta.dirname, '../../backend/supabase/migrations')
   for (const file of readdirSync(migrations).filter((name) => name.endsWith('.sql')).sort()) {
     if (file.endsWith('_harden_sync_writes.sql')) {
       // Match legacy default grants verified on the hosted project.

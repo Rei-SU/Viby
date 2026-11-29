@@ -21,7 +21,7 @@ val (major, minor, patch) = versionParts
 require(major in 0..2099 && minor in 0..999 && patch in 0..999) {
     "Project version cannot be encoded as an Android version code: $projectVersion"
 }
-val sharedAccountConfig = rootProject.layout.projectDirectory.file("../desktop/src/shared/account-backend.json")
+val sharedAccountConfig = rootProject.layout.projectDirectory.file("../backend/account-backend.json")
 val accountConfig = JsonSlurper().parseText(providers.fileContents(sharedAccountConfig).asText.get()) as Map<*, *>
 val accountUrl = accountConfig["url"] as? String ?: error("Missing shared account URL")
 val accountPublicKey = accountConfig["publishableKey"] as? String ?: error("Missing shared account publishable key")
@@ -62,7 +62,7 @@ android {
         buildConfig = true
     }
 
-    sourceSets["androidTest"].assets.directories.add(rootProject.file("../desktop/tests/fixtures/account-wire").absolutePath)
+    sourceSets["androidTest"].assets.directories.add(rootProject.file("../backend/contracts/account-wire").absolutePath)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

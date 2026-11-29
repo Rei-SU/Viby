@@ -21,6 +21,7 @@ import {
 import { lib, setActiveLibrary } from '../src/main/library'
 import { setSettings, settings } from '../src/main/settings'
 import { recordKey } from '../src/main/account/compare'
+import sharedRecords from '../../backend/contracts/account-wire/records.json'
 import type { OutboxRecord } from '../src/main/account/outbox'
 
 let failures = 0
@@ -369,6 +370,19 @@ console.log('\nhistory cap evictions stay local:')
     'the new play is still pushed',
     next.some((record) => record.kind === 'history' && !record.deleted)
   )
+  setActiveLibrary(null)
+}
+
+console.log('\nAndroid and desktop wire fixture:')
+{
+  setActiveLibrary('shared-wire-fixture')
+  const rows = sharedRecords.map((row, index) =>
+    rec(row.kind as OutboxRecord['kind'], row.record_id, row.payload, 1_700_000_005_000 + index))
+  check('all shared fixture records land on desktop', applyRemoteRecords(rows) === rows.length)
+  check('ordered tracks match the shared fixture', lib().playlists()[0]?.tracks.map((track) => track.id).join(',') ===
+    'aaaaaaaaaaa,bbbbbbbbbbb')
+  check('favorite and saved release IDs match the shared fixture', lib().favorites()[0]?.id === 'aaaaaaaaaaa' &&
+    lib().albums()[0]?.id === 'MPREshared')
   setActiveLibrary(null)
 }
 
