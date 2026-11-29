@@ -50,9 +50,12 @@ jobs:
 
       - run: npm run typecheck
 
-      - name: Build Windows installer
+      - name: Build a newer Windows installer for the upgrade test
         if: runner.os == 'Windows'
-        run: npm run dist:win -- --publish never
+        run: |
+          npm version patch --no-git-tag-version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run dist:win -- --publish never
 
       - name: Upload Windows packages
         if: runner.os == 'Windows'
@@ -64,6 +67,10 @@ jobs:
             desktop/dist/Viby-windows-x64.exe
             desktop/dist/Viby-windows-x64.exe.blockmap
             desktop/dist/latest.yml
+
+      - name: Test Windows upgrade from v0.7.0
+        if: runner.os == 'Windows'
+        run: ./tests/windows-upgrade.ps1
 
       - name: Build both macOS installers
         if: runner.os == 'macOS'
