@@ -69,7 +69,7 @@ Never synced: downloads, cache, session, stream URLs, lyrics.
 
 ## Manual setup, in order
 
-Run these from the repository root. They are not automated and are not part of
+Run these from the repository?s `backend/` directory. They are not automated and are not part of
 `npm run` or CI.
 
 ### 1. Restore or create the project

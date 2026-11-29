@@ -1,5 +1,7 @@
 # Testing strategy
 
+Run desktop commands from the repository?s `desktop/` directory unless a step specifies another directory.
+
 Run **what the change touches**, not everything. The full suite takes minutes and
 plays audio; doing it after every small edit is wasteful and makes it harder to
 tell which change broke what.
@@ -304,7 +306,7 @@ Find the row for what you changed; run what it lists.
 1. Supabase dashboard → Authentication → URL Configuration: add
    `https://pnemhyszhbgmhnaudpze.supabase.co/functions/v1/auth-open` (and keep
    `viby://auth/callback`). For mail, either enable the deployed `send-email`
-   Send Email hook with a Resend key (recommended; see `supabase/README.md`) and
+   Send Email hook with a Resend key (recommended; see the [backend runbook](../../backend/supabase/README.md)) and
    raise the email rate limit, or turn **Confirm email** off for sync-only
    testing (sign-up then returns a session immediately). The built-in mail
    service only sends a couple of messages per hour for the whole project.

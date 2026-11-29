@@ -4,10 +4,10 @@ Status: current as of **main after 0.5.7** (2026-11-25). This document describes
 the code is organized and how data moves. Product decisions, history and performance
 measurements live in [PLAN.md](PLAN.md); this is the map for finding and changing code.
 
-Suggested reading order: [README.md](README.md) (what Ondavi is) → this file (how it
+Suggested reading order: [README.md](../../README.md) (what Ondavi is) → this file (how it
 fits together, including the full function/symbol map) → [PLAN.md](PLAN.md) (why
 decisions were made) →
-[TESTING.md](TESTING.md) (what to run) → [CIRULES.md](CIRULES.md) (commit/release
+[TESTING.md](TESTING.md) (what to run) → [CIRULES.md](../../CIRULES.md) (commit/release
 rules).
 
 ## Contents
@@ -77,7 +77,7 @@ Ondavi is an Electron desktop music player:
 directly. It asks `window.viby` (the preload API) and main does the work. The
 renderer may still load HTTPS images and media URLs that main supplies through
 `<img>`/`<audio>`; it has no arbitrary `fetch`/WebSocket access. The one shared
-contract is [`src/shared/ipc.ts`](src/shared/ipc.ts).
+contract is [`src/shared/ipc.ts`](../../desktop/src/shared/ipc.ts).
 
 ---
 
@@ -881,7 +881,7 @@ before running while someone is listening.
 - Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds both
   platforms, signs the update manifest and publishes the release. The annotated
   tag message becomes the GitHub release body and the in-app What’s New notes.
-- Release/version rules live in [CIRULES.md](CIRULES.md).
+- Release/version rules live in [CIRULES.md](../../CIRULES.md).
 
 ---
 

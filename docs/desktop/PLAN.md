@@ -274,16 +274,13 @@ Cache-worthiness rule (keeps the cache useful instead of full): a track is cache
 | R10 | Electron RAM creep | Breaks the core requirement | The budget table is enforced; dependency additions must be justified. Runtime deps: one. | Low |
 | R11 | Legal / ToS | Takedown or account risk | Public beta on GitHub, no monetisation, no DRM circumvention; `yt-dlp` is Unlicense. A wider release would invite DMCA pressure — re-plan then. | Accepted, your call |
 
-## 8. Repository layout
+## 8. Desktop project layout
 
 ```
-viby/
+desktop/
 ├── package.json
 ├── electron-builder.yml
 ├── electron.vite.config.ts
-├── PLAN.md / README.md / TESTING.md
-├── assets/                       # source logo + README artwork
-├── docs/                         # import research, screenshots
 ├── resources/
 │   ├── bin/yt-dlp.pyz            # copied to userData on first run
 │   ├── python/<os>-<arch>/       # vendored CPython runtime
@@ -1264,7 +1261,7 @@ project is not limited to the built-in mailer's couple-per-hour cap, and the
 auth email rate limit is raised for it. The backend is encrypted at rest,
 **not** end-to-end encrypted: the server can read the mirror in order to merge
 devices, and no copy may claim otherwise. The manual checklist lives in
-`supabase/README.md` and `TESTING.md`.
+`backend/supabase/README.md` and `TESTING.md`.
 
 ### Sync integrity and device handoff
 

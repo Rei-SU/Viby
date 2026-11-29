@@ -8,7 +8,7 @@ reason in the PR.
 
 ## Before you start
 
-- Read [architecture.md](architecture.md) for the process model, module map, data
+- Read [architecture.md](docs/desktop/architecture.md) for the process model, module map, data
   flows and the full function/symbol index.
 - Open an issue before starting a new feature, a refactor or a dependency change. It saves you from building something that doesn't fit.
 - Small bug fixes and documentation improvements can go straight to a pull request.
@@ -16,9 +16,10 @@ reason in the PR.
 
 ## Set up
 
-Requirements: Node.js 22.12+ (required by Electron 45) and npm.
+Requirements: Node.js 22.12+ (required by Electron 45) and npm. Run desktop build and test commands from the `desktop/` directory.
 
 ```bash
+cd desktop
 npm install
 npm run runtime   # fetch the pinned playback runtime (once)
 npm run dev
@@ -33,11 +34,13 @@ npm run dist:win
 
 ## Releases
 
+Run the release commands below from the repository root.
+
 Pushing a `v*` tag builds macOS (Intel + Apple Silicon) and Windows and
 publishes everything to a GitHub Release for that tag via
 [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
-1. Bump `version` in `package.json` and commit — it must match the tag.
+1. Bump `version` in `desktop/package.json` and commit — it must match the tag.
 2. Run the relevant tests.
 3. Write the release notes in a temporary file (see below) and tag the tested
    commit:
@@ -65,7 +68,7 @@ it is a Gatekeeper decision, not a corrupt download.
 including every `### Added` heading. The annotated tag message becomes the
 release body, with a compare link to the previous tag appended by the workflow.
 There is no separate changelog file to keep in sync: the same message is baked
-into the build by `scripts/build-changelog.mjs`, which is what the in-app
+into the build by `desktop/scripts/build-changelog.mjs`, which is what the in-app
 What's New sheet shows. The build jobs fetch the full tag history explicitly
 and set `VIBY_REQUIRE_CHANGELOG=1`, so a build whose running version has no
 notes fails instead of shipping a release with an empty sheet.
@@ -80,7 +83,7 @@ Actions → General → Workflow permissions to "Read and write".
 The app verifies an Ed25519 signature over the installer hashes, so a
 compromised GitHub account cannot publish a malicious update. A keypair is
 already generated for this repository; its public half is pinned in
-`src/main/update-key.ts`. The private key must be stored as the repository
+`desktop/src/main/update-key.ts`. The private key must be stored as the repository
 secret `VIBY_UPDATE_KEY` (Settings → Secrets and variables → Actions). The
 `publish-release` job signs `update-manifest.json` with it and uploads the
 manifest after the installers.
@@ -88,10 +91,10 @@ manifest after the installers.
 For a fork or a deliberate rotation, generate a new keypair:
 
 ```bash
-node scripts/update-manifest.mjs generate --force
+node desktop/scripts/update-manifest.mjs generate --force
 ```
 
-That writes the public key into `src/main/update-key.ts` (commit it) and the
+That writes the public key into `desktop/src/main/update-key.ts` (commit it) and the
 private key to `~/.config/viby/update-key.pem` (never commit it). Add the
 private key's contents as `VIBY_UPDATE_KEY` **before** tagging a release from a
 commit that contains the public key. Once a build pins a key it fails closed —
@@ -131,7 +134,7 @@ version; the release tag is the version (see [CIRULES.md](CIRULES.md) §3.13).
 
 ## Tests
 
-[TESTING.md](TESTING.md) maps changed files to the suites that matter. Run the targeted suites for what you touched; run everything before a release or when you change a shared contract.
+[TESTING.md](docs/desktop/TESTING.md) maps changed files to the suites that matter. Run the targeted suites for what you touched; run everything before a release or when you change a shared contract.
 
 At minimum:
 

@@ -98,6 +98,8 @@ Pre-existing and now pushed: `efd434f`, `46f5739`.
 
 ## How to reproduce
 
+Run these commands from `desktop/`.
+
 ```bash
 npm run typecheck
 node tests/unit.mjs
