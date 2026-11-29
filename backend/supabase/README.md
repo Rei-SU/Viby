@@ -25,9 +25,10 @@ the app makes no Supabase call at all.
 | `migrations/20261125052234_sync_records.sql` | `sync_records` table, pull index, RLS, `sync_push` RPC |
 | `migrations/20261126220939_playlist_items_clock_clamp.sql` | Per-entry playlist records, backfill, future-clock clamp |
 | `migrations/20261126221541_sync_push_accepted_only.sql` | Returns only accepted writes so losing edits are reconciled, not dropped |
-| `migrations/20261126231617_prune_sync_tombstones.sql` | `prune_sync_tombstones()` for 90-day server cleanup |
+| `migrations/20261126231617_prune_sync_tombstones.sql` | Original 90-day server cleanup, superseded by the retention migration |
 | `migrations/20261127003126_device_presence.sql` | RLS on `realtime.messages` for the private per-account device channel |
 | `migrations/20261127043901_harden_sync_writes.sql` | Per-account commit ordering, validated RPC writes and restricted client grants |
+| `migrations/20261128052243_retain_sync_tombstones.sql` | Preserves tombstones for long-offline clients and retires the cleanup function |
 | `functions/delete-account/index.ts` | Verifies the caller's JWT, deletes the auth user with the service role |
 | `functions/send-email/index.ts` | Auth Send Email hook: verifies Supabase's signature and sends through Resend |
 | `functions/auth-open/index.ts` | HTTPS landing page that hands the verified code to `viby://auth/callback` |
@@ -51,7 +52,7 @@ One row per `(user_id, kind, record_id)`:
   drag-reorder will upgrade them to fractional keys.
 - `updated_at` is the client clock in epoch milliseconds (clamped to server time
   plus five minutes), `device_id` is the pushing device, `deleted` marks a
-  tombstone (kept 90 days);
+  tombstone, retained until a newer write replaces it or the account is deleted.
 - `rev` comes from `sync_rev_seq` and is the pull cursor: clients ask for
   `rev > cursor order by rev asc limit 500`.
 
@@ -69,7 +70,7 @@ Never synced: downloads, cache, session, stream URLs, lyrics.
 
 ## Manual setup, in order
 
-Run these from the repository?s `backend/` directory. They are not automated and are not part of
+Run these from the backend/ directory. They are not automated and are not part of
 `npm run` or CI.
 
 ### 1. Restore or create the project
@@ -232,15 +233,17 @@ the auth user with the service role, and `sync_records` follows through the
 
 ## Optional housekeeping
 
-Tombstones are meant to live 90 days. The client drops its own on that schedule;
-the server exposes `prune_sync_tombstones()` for the same window. It is
-`service_role` only, so run it by hand or schedule it with pg_cron:
+The server retains tombstones so a desktop or Android client that reconnects
+after a long offline period can pull the deletion and reconcile rejected
+writes against it. A genuinely newer write can restore the record under
+the usual merge rule. Deleting the account removes its tombstones.
 
-```sql
-select public.prune_sync_tombstones();
--- or, once pg_cron is enabled:
-select cron.schedule('viby-prune-tombstones', '15 4 * * *', 'select public.prune_sync_tombstones()');
-```
+Before applying the retention migration, pause any existing
+`viby-prune-tombstones` cron job and let an in-flight call finish. After
+migration, the service-role function remains available and returns zero for
+existing callers. The migration preserves tombstones that are still present.
+Recovering rows pruned earlier requires a separate source with the deleted
+rows and their original versions.
 
 History is capped at 5,000 entries per device in the app. The server stores
 what it is given and does not enforce that cap, so a client that ignores it can
@@ -271,7 +274,7 @@ channels, so either setting works for it.
 - `playlist_track.position` is an integer until drag-reorder ships.
 - Local `supabase start` was not run while authoring this; `config.toml` covers
   what the CLI needs for this project but omits unrelated defaults.
-- No server-side history cap and no automatic tombstone pruning (above).
+- No server-side history cap.
 - Delete-account is the only Edge Function that uses the service role.
 - Supabase's hosted leaked-password check requires Pro or higher. The
   production project currently uses Free.
