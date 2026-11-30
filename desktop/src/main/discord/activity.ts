@@ -28,7 +28,7 @@ const STATUS_DISPLAY_STATE = 1
 const TEXT_MAX = 128
 const IMAGE_URL_MAX = 313
 const LINK_MAX = 256
-const DOWNLOAD_URL = 'https://github.com/Rei-SU/Viby/releases/latest'
+const DOWNLOAD_URL = 'https://github.com/Rei-SU/Ondavi/releases/latest'
 
 /**
  * Animated badges must be external URLs: Discord does not animate uploaded
@@ -36,7 +36,7 @@ const DOWNLOAD_URL = 'https://github.com/Rei-SU/Viby/releases/latest'
  * after merge.
  */
 export const DISCORD_BADGE_URL =
-  'https://raw.githubusercontent.com/Rei-SU/Viby/main/assets/discord-vinyl.gif'
+  'https://raw.githubusercontent.com/Rei-SU/Ondavi/main/assets/discord-vinyl.gif'
 
 function text(value: string | undefined, max: number, min = 1): string | undefined {
   if (typeof value !== 'string') return undefined

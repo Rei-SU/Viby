@@ -185,7 +185,7 @@ The end state is identical; the story is not. The lesson is not "never
 iterate" — iterate locally, publish the conclusion. Also avoid:
 
 ```
-98ded44 Merge branch 'main' of https://github.com/Rei-SU/Viby   # pull noise
+98ded44 Merge branch 'main' ...   # pull noise
 bc43b64 readme                                                   # says nothing
 3045c81 Backbones-state                                          # says nothing
 ```
@@ -322,7 +322,7 @@ than overcounting a fix: users forgive a small number, not a surprise.
 
 ### 3.6 Tags
 
-- **Annotated** tags only: `git tag -a v0.2.0 -m "Viby 0.2.0"`.
+- **Annotated** tags only: `git tag -a v0.2.0 -m "Ondavi 0.2.0"`.
 - A tag MUST point at a commit that was actually tested and is on `main`.
 - **Never** tag a detached, unmerged commit, and never tag "to trigger a
   build" — that is what local builds are for.
@@ -375,7 +375,7 @@ git switch -c fix/0.1.1 v0.1.0        # branch from the broken release
 # minimal fix only — no refactors
 npm --prefix desktop version 0.1.1 --no-git-tag-version
 git commit -am "fix(player): ..."
-git tag -a v0.1.1 -m "Viby 0.1.1"
+git tag -a v0.1.1 -m "Ondavi 0.1.1"
 git push origin fix/0.1.1 v0.1.1
 ```
 
@@ -695,5 +695,5 @@ version in any filename — the tag is the version (§3.13).
 npm --prefix desktop version 0.2.0 --no-git-tag-version
 git add desktop/package.json desktop/package-lock.json
 git commit -m "chore(release): 0.2.0"
-git tag -a v0.2.0 -m "Viby 0.2.0" && git push origin main v0.2.0
+git tag -a v0.2.0 -m "Ondavi 0.2.0" && git push origin main v0.2.0
 ```

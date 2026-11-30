@@ -3,7 +3,7 @@ import { verifyManifest } from './update-manifest'
 import { UPDATE_PUBLIC_KEY } from './update-key'
 import { readBoundedJson } from './bounded-body'
 
-const LATEST_RELEASE = 'https://api.github.com/repos/Rei-SU/Viby/releases/latest'
+const LATEST_RELEASE = 'https://api.github.com/repos/Rei-SU/Ondavi/releases/latest'
 const MANIFEST_ASSET = 'update-manifest.json'
 
 type GithubAsset = {
@@ -96,7 +96,7 @@ async function fetchJson(url: string): Promise<unknown> {
     response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': 'Viby-updater'
+        'User-Agent': 'Ondavi-updater'
       },
       signal: AbortSignal.timeout(10_000)
     })

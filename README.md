@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rei-SU/Viby/releases/latest/download/Viby-macos-arm.dmg"><img alt="Download Ondavi for macOS on Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-111111?style=flat-square&logo=apple&logoColor=white" /></a>
-  <a href="https://github.com/Rei-SU/Viby/releases/latest/download/Viby-macos-intel.dmg"><img alt="Download Ondavi for macOS on Intel" src="https://img.shields.io/badge/macOS-Intel-111111?style=flat-square&logo=apple&logoColor=white" /></a>
-  <a href="https://github.com/Rei-SU/Viby/releases/latest/download/Viby-windows-x64.exe"><img alt="Download Ondavi for Windows" src="https://img.shields.io/badge/Windows-x64-111111?style=flat-square&logo=windows&logoColor=white" /></a>
-  <a href="https://github.com/Rei-SU/Viby/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/Rei-SU/Viby?style=flat-square&color=111111&label=version" /></a>
+  <a href="https://github.com/Rei-SU/Ondavi/releases/latest/download/Viby-macos-arm.dmg"><img alt="Download Ondavi for macOS on Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-111111?style=flat-square&logo=apple&logoColor=white" /></a>
+  <a href="https://github.com/Rei-SU/Ondavi/releases/latest/download/Viby-macos-intel.dmg"><img alt="Download Ondavi for macOS on Intel" src="https://img.shields.io/badge/macOS-Intel-111111?style=flat-square&logo=apple&logoColor=white" /></a>
+  <a href="https://github.com/Rei-SU/Ondavi/releases/latest/download/Viby-windows-x64.exe"><img alt="Download Ondavi for Windows" src="https://img.shields.io/badge/Windows-x64-111111?style=flat-square&logo=windows&logoColor=white" /></a>
+  <a href="https://github.com/Rei-SU/Ondavi/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/Rei-SU/Ondavi?style=flat-square&color=111111&label=version" /></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-111111?style=flat-square" /></a>
 </p>
 
@@ -31,13 +31,15 @@ It plays from YouTube Music's catalogue, so almost anything you look for is ther
 
 ## Get Ondavi
 
-Download the latest release with the badges above: **Apple silicon** for an M-series Mac, **Intel** for an older one, **x64** for Windows 10 or 11. Every version and its notes are on the [releases page](https://github.com/Rei-SU/Viby/releases).
+Download the latest release with the badges above: **Apple silicon** for an M-series Mac, **Intel** for an older one, **x64** for Windows 10 or 11. Every version and its notes are on the [releases page](https://github.com/Rei-SU/Ondavi/releases).
 
 **macOS.** Open the disk image and drag the app into Applications. See the [macOS first-launch instructions](CONTRIBUTING.md#releases) if Gatekeeper blocks it.
 
 **Windows.** Run the installer. It installs for your user account without administrator access.
 
 **Android.** Build the developer preview from source using the [Android setup](#android). The debug build includes the network catalog and playback. The release build currently supports local audio.
+
+Ondavi was originally named Viby. Installer filenames and some desktop paths still use the original name so existing installs can upgrade in place.
 
 ## What it does
 
@@ -92,7 +94,7 @@ The native Kotlin and Compose app has background and lock-screen playback, a loc
 ## Build from source
 
 ```bash
-git clone https://github.com/Rei-SU/Viby.git ondavi
+git clone https://github.com/Rei-SU/Ondavi.git ondavi
 cd ondavi
 ```
 

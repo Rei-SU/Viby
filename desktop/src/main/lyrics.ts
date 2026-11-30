@@ -11,7 +11,7 @@ import type { Lyrics, LyricsLine } from '@shared/types'
  */
 
 const BASE = 'https://lrclib.net/api'
-const USER_AGENT = 'Viby/0.1 (https://github.com/viby-app)'
+const USER_AGENT = 'Ondavi (https://github.com/Rei-SU/Ondavi)'
 const MAX_ENTRIES = 300
 const MISS_TTL = 24 * 60 * 60 * 1000
 

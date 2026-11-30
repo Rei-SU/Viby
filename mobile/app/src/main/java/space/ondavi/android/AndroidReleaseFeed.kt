@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-internal const val ANDROID_RELEASE_REPOSITORY = "Rei-SU/Viby"
+internal const val ANDROID_RELEASE_REPOSITORY = "Rei-SU/Ondavi"
 internal const val ANDROID_RELEASE_TAG_PREFIX = "android-v"
 internal const val ANDROID_RELEASE_ASSET = "Ondavi-android.apk"
 internal const val MAX_ANDROID_APK_BYTES = 256L * 1024 * 1024

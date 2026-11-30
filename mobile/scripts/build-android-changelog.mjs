@@ -11,7 +11,7 @@ const root = join(mobile, '..')
 const tagPrefix = 'android-v'
 const versionPattern = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/
 const tagSignature = /-----BEGIN (PGP SIGNATURE|SSH SIGNATURE|SIGNED MESSAGE)-----\r?\n[\s\S]*?\r?\n-----END \1-----\s*$/
-const repo = process.env.GITHUB_REPOSITORY || 'Rei-SU/Viby'
+const repo = process.env.GITHUB_REPOSITORY || 'Rei-SU/Ondavi'
 const requireCurrent = process.env.ONDAVI_REQUIRE_ANDROID_CHANGELOG === '1'
 
 function git(...args) {

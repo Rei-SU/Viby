@@ -6,7 +6,7 @@
 //
 // Emails carry the 6-digit code (`email_data.token`) the app verifies with
 // `verifyOtp`. There is no link: a browser redirect to a custom scheme is
-// unreliable, and entering the code keeps the whole flow inside Viby.
+// unreliable, and entering the code keeps the whole flow inside Ondavi.
 
 import { Webhook } from 'https://esm.sh/standardwebhooks@1.0.0'
 
@@ -14,7 +14,7 @@ const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? ''
 const HOOK_SECRET = (Deno.env.get('SEND_EMAIL_HOOK_SECRET') ?? '').replace(/^v1,whsec_/, '')
 // ondavi.space is verified in Resend; the onboarding address only reaches the
 // Resend account's own mailbox, so it must never be the default in production.
-const FROM = Deno.env.get('RESEND_FROM') ?? 'Viby <welcome@ondavi.space>'
+const FROM = Deno.env.get('RESEND_FROM') ?? 'Ondavi <welcome@ondavi.space>'
 
 type EmailData = {
   token: string
@@ -36,17 +36,17 @@ function json(body: unknown, status: number): Response {
 function subjectFor(type: string): string {
   switch (type) {
     case 'signup':
-      return 'Your Viby confirmation code'
+      return 'Your Ondavi confirmation code'
     case 'magiclink':
-      return 'Your Viby sign-in code'
+      return 'Your Ondavi sign-in code'
     case 'recovery':
-      return 'Your Viby password reset code'
+      return 'Your Ondavi password reset code'
     case 'invite':
-      return "You're invited to Viby"
+      return "You're invited to Ondavi"
     case 'email_change':
-      return 'Confirm your new Viby email'
+      return 'Confirm your new Ondavi email'
     default:
-      return 'Your Viby code'
+      return 'Your Ondavi code'
   }
 }
 
@@ -54,32 +54,32 @@ function copyFor(type: string): { lead: string; note: string } {
   switch (type) {
     case 'signup':
       return {
-        lead: 'Enter this code in Viby to finish creating your account.',
-        note: 'If you did not create a Viby account, you can ignore this message.'
+        lead: 'Enter this code in Ondavi to finish creating your account.',
+        note: 'If you did not create an Ondavi account, you can ignore this message.'
       }
     case 'magiclink':
       return {
-        lead: 'Enter this code in Viby to sign in.',
+        lead: 'Enter this code in Ondavi to sign in.',
         note: 'If you did not ask for this code, you can ignore this message.'
       }
     case 'recovery':
       return {
-        lead: 'Enter this code in Viby to choose a new password.',
+        lead: 'Enter this code in Ondavi to choose a new password.',
         note: 'If you did not ask to reset your password, you can ignore this message.'
       }
     case 'invite':
       return {
-        lead: 'Enter this code in Viby to accept the invitation.',
+        lead: 'Enter this code in Ondavi to accept the invitation.',
         note: 'If you were not expecting this, you can ignore this message.'
       }
     case 'email_change':
       return {
-        lead: 'Enter this code in Viby to confirm your new email address.',
+        lead: 'Enter this code in Ondavi to confirm your new email address.',
         note: 'If you did not request this change, ignore this message.'
       }
     default:
       return {
-        lead: 'Enter this code in Viby to finish the requested action.',
+        lead: 'Enter this code in Ondavi to finish the requested action.',
         note: 'If you were not expecting this message, you can ignore it.'
       }
   }
@@ -89,7 +89,7 @@ function render(type: string, code: string): { html: string; text: string } {
   const copy = copyFor(type)
   const html = `
     <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px 24px;color:#111">
-      <h1 style="font-size:20px;margin:0 0 12px">Viby</h1>
+      <h1 style="font-size:20px;margin:0 0 12px">Ondavi</h1>
       <p style="font-size:14px;line-height:1.6;margin:0 0 20px">${copy.lead}</p>
       <p style="margin:0 0 8px;font-size:32px;font-weight:650;letter-spacing:8px">${code}</p>
       <p style="font-size:12px;line-height:1.6;color:#666;margin:0 0 10px">The code expires shortly and can be used once.</p>

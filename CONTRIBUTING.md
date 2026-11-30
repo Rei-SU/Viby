@@ -21,7 +21,7 @@ from `mobile/`. [Build from source](README.md#build-from-source)
 ## Releases
 
 Published installers and release notes are available on the
-[GitHub Releases page](https://github.com/Rei-SU/Viby/releases). Describe
+[GitHub Releases page](https://github.com/Rei-SU/Ondavi/releases). Describe
 user-visible changes in your pull request so they can be reflected in the
 release notes.
 
