@@ -19,14 +19,9 @@ import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { manifestPayload } from '../src/shared/update-manifest.mjs'
 
-/** Must match `manifestPayload` in src/main/update-manifest.ts. */
-export function manifestPayload(version, files) {
-  const lines = Object.keys(files)
-    .sort()
-    .map((name) => `${name} ${files[name]}`)
-  return Buffer.from(`${version}\n${lines.join('\n')}\n`, 'utf8')
-}
+export { manifestPayload }
 
 export function signManifest(version, files, privateKeyPem) {
   const key = createPrivateKey(privateKeyPem)

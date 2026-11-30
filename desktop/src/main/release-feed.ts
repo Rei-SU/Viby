@@ -2,6 +2,7 @@ import { UpdateIntegrityError, type ReleaseInfo } from './updater'
 import { verifyManifest } from './update-manifest'
 import { UPDATE_PUBLIC_KEY } from './update-key'
 import { readBoundedJson } from './bounded-body'
+import { MAX_UPDATE_JSON_BYTES } from '../shared/update-manifest.mjs'
 
 const LATEST_RELEASE = 'https://api.github.com/repos/Rei-SU/Ondavi/releases/latest'
 const MANIFEST_ASSET = 'update-manifest.json'
@@ -112,7 +113,7 @@ async function fetchJson(url: string): Promise<unknown> {
   if (!response.ok) throw new Error(`GitHub returned ${response.status}.`)
 
   try {
-    return await readBoundedJson<unknown>(response, 1024 * 1024)
+    return await readBoundedJson<unknown>(response, MAX_UPDATE_JSON_BYTES)
   } catch {
     throw new Error('GitHub returned an unexpected response.')
   }
