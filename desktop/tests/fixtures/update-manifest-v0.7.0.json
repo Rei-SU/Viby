@@ -1,0 +1,9 @@
+{
+  "version": "0.7.0",
+  "files": {
+    "Viby-macos-arm.dmg": "e0a1c91b8f19cebe939b2104d0b73f537d2573698241ccd4ea39ad6c54e9e5c3",
+    "Viby-macos-intel.dmg": "30effd2c060913fe6333096047edf7b1d4b05f610c19ac472aa30ae63abbbdd6",
+    "Viby-windows-x64.exe": "710f82f7105c0b0908bd2f291cf139a0b9ca563887539121f5890f986c017956"
+  },
+  "signature": "beGvssfldWu8NaKqdPm+zksDbMgrvpaRPcgAa2JVI7WqqHfe80sx1sv+hORvcPLPfghHa+xt7Khcm7UWsLHoCg=="
+}

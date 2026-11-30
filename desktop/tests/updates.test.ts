@@ -8,6 +8,7 @@ import { Updater, UpdateIntegrityError, type ReleaseInfo, type UpdaterDeps } fro
 import { releaseFromGithub } from '../src/main/release-feed'
 import { manifestPayload, verifyManifest } from '../src/main/update-manifest'
 import { generateKeyPairSync } from 'node:crypto'
+import publishedManifest from './fixtures/update-manifest-v0.7.0.json'
 import {
   manifestPayload as scriptManifestPayload,
   signManifest
@@ -453,10 +454,13 @@ console.log('\nsigned update manifest:')
     'Viby-macos-arm.dmg': 'a'.repeat(64),
     'Viby-windows-x64.exe': 'b'.repeat(64)
   }
+  const expectedPayload = `0.2.0\nViby-macos-arm.dmg ${'a'.repeat(64)}\nViby-windows-x64.exe ${'b'.repeat(64)}\n`
   check(
-    'the app and the signing script agree on the payload',
-    manifestPayload('0.2.0', files).equals(scriptManifestPayload('0.2.0', files))
+    'the app and signer use the installed manifest format',
+    manifestPayload('0.2.0', files).toString('utf8') === expectedPayload &&
+    scriptManifestPayload('0.2.0', files).toString('utf8') === expectedPayload
   )
+  check('the app verifies the published v0.7.0 manifest', verifyManifest(publishedManifest)?.version === '0.7.0')
 
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -465,6 +469,10 @@ console.log('\nsigned update manifest:')
 
   const verified = verifyManifest({ version: '0.2.0', files, signature }, publicKeyBase64)
   check('a valid manifest verifies', verified?.files['Viby-macos-arm.dmg'] === 'a'.repeat(64))
+  check(
+    'the client retains the historical permissive base64 decoding',
+    verifyManifest({ version: '0.2.0', files, signature: `${signature}!` }, publicKeyBase64)?.version === '0.2.0'
+  )
 
   const otherKey = generateKeyPairSync('ed25519').publicKey
     .export({ type: 'spki', format: 'der' })
@@ -503,6 +511,17 @@ console.log('\nsigned update manifest:')
     malformed = true
   }
   check('malformed digests are rejected', malformed)
+
+  let coerced = false
+  try {
+    verifyManifest(
+      { version: '0.2.0', files: { ...files, 'Viby-macos-arm.dmg': ['a'.repeat(64)] }, signature },
+      publicKeyBase64
+    )
+  } catch {
+    coerced = true
+  }
+  check('the client rejects array digests even when coercion would preserve the signature', coerced)
 
   check('no pinned key means no verification', verifyManifest({ version: '0.2.0', files, signature }, '') === null)
 }

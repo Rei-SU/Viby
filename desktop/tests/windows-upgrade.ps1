@@ -1,3 +1,5 @@
+param([string]$CandidateInstaller = 'dist\Viby-windows-x64.exe')
+
 $ErrorActionPreference = 'Stop'
 
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
@@ -43,6 +45,7 @@ $candidateVersion = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-
 if ([version]$candidateVersion -le [version]$previousVersion) { throw 'The candidate must be newer than the baseline build.' }
 
 $installerName = 'Viby-windows-x64.exe'
+$candidatePath = (Resolve-Path -LiteralPath $CandidateInstaller).Path
 $expectedHash = '710F82F7105C0B0908BD2F291CF139A0B9CA563887539121F5890F986C017956'
 $previousInstaller = Join-Path $env:RUNNER_TEMP "Viby-$previousVersion.exe"
 # Use the canonical repository name reported by Actions during the rename.
@@ -84,7 +87,7 @@ $libraryHash = (Get-FileHash -LiteralPath $libraryPath).Hash
 # Suppress the changelog dialog so startup can record the running version.
 $settings.lastShownVersion = $candidateVersion
 Save-Json $settingsPath $settings
-Install-Silently (Join-Path (Get-Location).Path "dist\$installerName") $installDirectory
+Install-Silently $candidatePath $installDirectory
 $settings = Open-Profile $executable $settingsPath $candidateVersion
 
 if ($settings.volume -ne 0.37 -or $settings.offlineMode -ne 'offline') { throw 'The upgrade changed the test settings.' }

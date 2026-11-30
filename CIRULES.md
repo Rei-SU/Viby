@@ -503,22 +503,22 @@ These are not preferences; the workflow depends on them:
 
 - Tag `v*` is the only trigger. Every asset is produced by the workflow: no
   hand uploads, no hand-renamed files in a release.
-- `prepare-release` verifies `tag == package.json`, extracts the annotated tag
-  message as the release notes, runs the release-notes lint, then creates or
-  reuses a **draft** and clears stale assets.
-- Platform jobs upload into that draft; the release is published only after
-  **all** platforms succeed, so a half-built release is never public.
+- `prepare-release` verifies `tag == package.json` and validates the annotated tag
+  notes. The build jobs upload installers and update metadata as Actions artifacts
+  with read-only repository access.
 - macOS ships exactly two DMGs — `Viby-macos-arm.dmg` (Apple Silicon) and
   `Viby-macos-intel.dmg` — and no macOS auto-update artifacts (zip/blockmap) until signing exists.
   Windows ships `Viby-windows-x64.exe`, its `.blockmap` and `latest.yml`
   (§3.13).
-- The publish job checks out the repository to sign the update manifest; `gh`
-  calls still pass `-R "$GITHUB_REPOSITORY"` so they cannot act on the wrong
-  repository.
-- Re-running a failed platform job is safe and reuses the draft. Re-running is
-  always preferred to deleting the release.
-- electron-builder refuses to upload into a *published* release older than two
-  hours; for a late re-run, cut a new patch instead of moving the tag.
+- Only the publish job may write to Releases. It verifies the final Windows
+  update metadata, the release notes and the signed manifest using the key
+  trusted by the released app. It then stages all six files and checks their
+  uploaded names, sizes and hashes before making the draft public.
+- Runs for the same tag are serialized, and only one desktop publish job runs
+  at a time across tags. The publisher queue can hold up to 100 waiting jobs.
+  A retry can replace an incomplete draft. A public release for that tag or a
+  newer stable desktop version blocks publication regardless of queue order.
+  Keep any other desktop release writers idle while the publisher runs.
 
 ### 4.5 Channels
 
@@ -595,7 +595,8 @@ product. Treat them as a public API.
   update signing uses `VIBY_UPDATE_KEY`, and publishing fails without it once
   a public key is pinned (see CONTRIBUTING.md).
 - Workflow files are production code: they get the same review, and a change
-  to publishing MUST be tested on a throwaway tag before the real release.
+  to publishing MUST pass the mock release API tests and the read-only desktop
+  package rehearsal before the real release.
 
 ### 6.3 What CI must never do
 
