@@ -14,7 +14,7 @@ function page(): Response {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open Viby</title>
+<title>Open Ondavi</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -37,9 +37,9 @@ function page(): Response {
 </head>
 <body>
 <main>
-  <h1>Open Viby</h1>
-  <p id="copy">Finish signing in to Viby.</p>
-  <a id="open" href="viby://auth/callback">Open Viby</a>
+  <h1>Open Ondavi</h1>
+  <p id="copy">Finish signing in to Ondavi.</p>
+  <a id="open" href="viby://auth/callback">Open Ondavi</a>
   <small id="detail"></small>
 </main>
 <script>
@@ -58,7 +58,7 @@ function page(): Response {
       copy.className = 'error';
       detail.textContent = error;
     } else if (!params.get('code')) {
-      copy.textContent = 'This link is missing its sign-in code. Request a new one from Viby.';
+      copy.textContent = 'This link is missing its sign-in code. Request a new one from Ondavi.';
     }
     document.getElementById('open').href = target.toString();
   })();

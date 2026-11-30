@@ -59,7 +59,7 @@ function plainText(value) {
  * Newest first, never newer than the running version, and only tags that
  * actually carry notes. `repo` is the GitHub `owner/name` for the notes link.
  */
-export function collectEntries(tags, currentVersion, repo = 'Rei-SU/Viby') {
+export function collectEntries(tags, currentVersion, repo = 'Rei-SU/Ondavi') {
   const current = parseTagVersion(currentVersion)
   if (!current) return []
 

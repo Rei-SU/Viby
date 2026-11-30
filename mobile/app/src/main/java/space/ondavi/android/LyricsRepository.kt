@@ -192,7 +192,7 @@ internal class LyricsRepository private constructor(private val application: App
         return try {
             connection.connectTimeout = 6_000
             connection.readTimeout = 7_000
-            connection.setRequestProperty("User-Agent", "Ondavi Android (https://github.com/Rei-SU/Viby)")
+            connection.setRequestProperty("User-Agent", "Ondavi Android (https://github.com/Rei-SU/Ondavi)")
             connection.setRequestProperty("Accept", "application/json")
             when (val status = connection.responseCode) {
                 400, 404 -> null

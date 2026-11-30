@@ -357,7 +357,7 @@ const MAX_BINARY_BYTES = 250 * 1024 * 1024
 async function download(url: string, dest: string): Promise<void> {
   const res = await fetch(url, {
     redirect: 'follow',
-    headers: { 'User-Agent': 'Viby/0.1 (+https://github.com/viby)' },
+    headers: { 'User-Agent': 'Ondavi (+https://github.com/Rei-SU/Ondavi)' },
     signal: AbortSignal.timeout(120_000)
   })
   if (!res.ok || !res.body) {

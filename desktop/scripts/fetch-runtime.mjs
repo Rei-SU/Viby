@@ -82,7 +82,7 @@ if (existsSync(executable) && !force) {
 console.log(`fetching ${asset}`)
 const response = await fetch(url, {
   redirect: 'follow',
-  headers: { 'User-Agent': 'Viby/0.1 (+https://github.com/viby)' }
+  headers: { 'User-Agent': 'Ondavi (+https://github.com/Rei-SU/Ondavi)' }
 })
 if (!response.ok || !response.body) throw new Error(`HTTP ${response.status} for ${url}`)
 
@@ -137,7 +137,7 @@ async function vendorZipapp() {
   mkdirSync(dirname(zipapp), { recursive: true })
   const release = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp', {
     redirect: 'follow',
-    headers: { 'User-Agent': 'Viby/0.1 (+https://github.com/viby)' }
+    headers: { 'User-Agent': 'Ondavi (+https://github.com/Rei-SU/Ondavi)' }
   })
   if (!release.ok || !release.body) throw new Error(`HTTP ${release.status} for yt-dlp`)
 

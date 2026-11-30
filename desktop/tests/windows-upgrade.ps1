@@ -45,7 +45,12 @@ if ([version]$candidateVersion -le [version]$previousVersion) { throw 'The candi
 $installerName = 'Viby-windows-x64.exe'
 $expectedHash = '710F82F7105C0B0908BD2F291CF139A0B9CA563887539121F5890F986C017956'
 $previousInstaller = Join-Path $env:RUNNER_TEMP "Viby-$previousVersion.exe"
-Invoke-WebRequest -Uri "https://github.com/Rei-SU/Viby/releases/download/v$previousVersion/$installerName" -OutFile $previousInstaller
+# Use the canonical repository name reported by Actions during the rename.
+$releaseRepository = 'Rei-SU/Ondavi'
+if ($env:GITHUB_REPOSITORY -match '^Rei-SU/[a-zA-Z0-9_.-]+$') {
+  $releaseRepository = $env:GITHUB_REPOSITORY
+}
+Invoke-WebRequest -Uri "https://github.com/$releaseRepository/releases/download/v$previousVersion/$installerName" -OutFile $previousInstaller
 if ((Get-FileHash -LiteralPath $previousInstaller).Hash -ne $expectedHash) { throw 'Published installer checksum mismatch.' }
 
 $installDirectory = Join-Path $env:RUNNER_TEMP 'ondavi-upgrade'
