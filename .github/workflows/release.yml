@@ -7,34 +7,34 @@ name: Release
 #      git tag -a vX.Y.Z --cleanup=verbatim -F notes.md
 #      git push origin vX.Y.Z
 #
-# Race-free publish: prepare-release creates the release as a DRAFT first; the
-# platform jobs then *find* it (never create) and upload into it; the release
-# goes live only after both platforms finish and the update manifest is signed.
-# Uses the built-in GITHUB_TOKEN plus VIBY_UPDATE_KEY. Because a public key is
-# pinned, the publish job refuses to go live without that secret (see
-# CONTRIBUTING.md). If a publish step fails with 403, switch Actions -> General
-# -> Workflow permissions to "Read and write".
+# Platform jobs build and upload Actions artifacts with read-only permissions.
+# Only the final job can stage, verify, and publish a GitHub release.
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
+  # Keep the same tag lock across workflow versions and retry attempts.
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   prepare-release:
-    name: Prepare (verify tag, create draft release)
+    name: Verify tag and prepare release notes
     runs-on: ubuntu-latest
+    outputs:
+      tag-object: ${{ steps.tag.outputs.object }}
+      notes-artifact: ${{ steps.notes.outputs.artifact-id }}
     steps:
       # Full history so the release notes can link the previous tag.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify the tag matches package.json
         run: |
@@ -50,61 +50,59 @@ jobs:
       # rejects missing/empty sections and internal jargon, so a release
       # cannot ship debugging notes.
       - name: Build and check release notes from the annotated tag
+        id: tag
         run: |
           git fetch --tags --force --quiet
-          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > release-notes.md
+          TAG_REF="refs/tags/$GITHUB_REF_NAME"
+          TAG_COMMIT=$(git rev-parse "$TAG_REF^{commit}")
+          if [ "$TAG_COMMIT" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::The release tag no longer points to the checked-out commit."
+            exit 1
+          fi
+          TAG_OBJECT=$(git rev-parse "$TAG_REF")
+          git for-each-ref --format='%(contents)' "$TAG_REF" > release-notes.md
           node scripts/check-release-notes.mjs release-notes.md
-          PREVIOUS=$(git describe --tags --match 'v*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          PREVIOUS=$(git describe --tags --match 'v*' --abbrev=0 "${TAG_OBJECT}^" 2>/dev/null || true)
           if [ -n "$PREVIOUS" ]; then
             printf '\n---\n\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' \
               "$GITHUB_REPOSITORY" "$PREVIOUS" "$GITHUB_REF_NAME" >> release-notes.md
           fi
           cat release-notes.md
+          echo "object=$TAG_OBJECT" >> "$GITHUB_OUTPUT"
 
-      # Letting each platform job create the release itself would race (the
-      # only unsynchronised call in electron-builder's GitHub publisher), and
-      # re-runs would leave stale artifacts from changed targets behind. So
-      # the draft is created here, and existing asset rows are cleared so
-      # every run publishes exactly the current artifact set.
-      - name: Create the draft release (re-runs reuse and clear it)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="${TAG#v}"
-          RELEASE_ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id" | head -1)
-          if [ -n "$RELEASE_ID" ]; then
-            echo "Draft release for $TAG already exists — reusing it and clearing assets from previous runs."
-            for ASSET_ID in $(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --jq '.[].id'); do
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > /dev/null
-            done
-            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md
-          else
-            gh release create "$TAG" --draft --verify-tag --title "Ondavi $VERSION" --notes-file release-notes.md
-          fi
+      - name: Upload release notes to Actions
+        id: notes
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-release-notes-${{ github.run_attempt }}
+          path: release-notes.md
+          if-no-files-found: error
 
   macos:
     name: macOS (Intel + Apple Silicon)
     needs: prepare-release
     runs-on: macos-15
+    outputs:
+      artifact: ${{ steps.packages.outputs.artifact-id }}
     defaults:
       run:
         working-directory: desktop
     steps:
       # Full history so scripts/build-changelog.mjs can read every version tag
       # and bake the release notes into the app.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
       - name: Cache Electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/Library/Caches/electron
           key: ${{ runner.os }}-electron-${{ hashFiles('desktop/package-lock.json') }}
@@ -118,65 +116,55 @@ jobs:
       # A tag pushed with main can be missing from a fresh checkout; the bake
       # reads every tag, so fetch them explicitly before building.
       - name: Fetch version tags for the in-app release notes
-        run: git fetch --tags --force
+        env:
+          TAG_OBJECT: ${{ needs.prepare-release.outputs.tag-object }}
+        run: |
+          git fetch --tags --force
+          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$TAG_OBJECT"
 
       - name: Build (dmg, x64 and arm64)
         run: npm run dist:mac -- --publish never
         env:
           VIBY_REQUIRE_CHANGELOG: '1'
 
-      # The arm64 app must carry a valid bundle seal: Apple Silicon reports a
-      # signature that fails validation as "damaged", which reads as a corrupt
-      # download and has no Open Anyway. An unsigned build must fail here, not
-      # in a user's first launch.
-      - name: Verify the app bundles are sealed
-        run: |
-          for app in dist/mac/Viby.app dist/mac-arm64/Viby.app; do
-            codesign --verify --strict --verbose=2 "$app"
-            plist="$app/Contents/Info.plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = Viby
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Ondavi
-          done
+      - name: Verify both disk images and name the installers
+        run: bash scripts/check-macos-packages.sh
 
-      # artifactName templates cannot map arm64 -> arm or x64 -> intel, so the
-      # two installers are renamed here, before upload. macOS produces no
-      # update metadata (dmg.writeUpdateInfo: false), so the release receives
-      # exactly these two files.
-      - name: Name installers for humans
-        run: |
-          mv dist/Viby-macos-x64.dmg dist/Viby-macos-intel.dmg
-          mv dist/Viby-macos-arm64.dmg dist/Viby-macos-arm.dmg
-
-      - name: Upload the DMGs to the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "$GITHUB_REF_NAME" \
-            dist/Viby-macos-arm.dmg dist/Viby-macos-intel.dmg \
-            -R "$GITHUB_REPOSITORY" --clobber
+      - name: Upload the DMGs to Actions
+        id: packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-release-macos-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/Viby-macos-arm.dmg
+            desktop/dist/Viby-macos-intel.dmg
 
   windows:
     name: Windows (x64)
     needs: prepare-release
     runs-on: windows-latest
+    outputs:
+      artifact: ${{ steps.packages.outputs.artifact-id }}
     defaults:
       run:
         working-directory: desktop
     steps:
       # Full history so scripts/build-changelog.mjs can read every version tag
       # and bake the release notes into the app.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
 
       - name: Cache Electron binaries
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/AppData/Local/electron/Cache
           key: ${{ runner.os }}-electron-${{ hashFiles('desktop/package-lock.json') }}
@@ -190,67 +178,92 @@ jobs:
       # A tag pushed with main can be missing from a fresh checkout; the bake
       # reads every tag, so fetch them explicitly before building.
       - name: Fetch version tags for the in-app release notes
-        run: git fetch --tags --force
-
-      # Uploads into the draft prepared above; electron-builder lists releases
-      # first and never calls its own create step when one exists.
-      - name: Build and publish (NSIS installer, x64)
-        run: npm run dist:win -- --publish always
+        shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_OBJECT: ${{ needs.prepare-release.outputs.tag-object }}
+        run: |
+          git fetch --tags --force
+          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$TAG_OBJECT"
+
+      - name: Build (NSIS installer, x64)
+        run: npm run dist:win -- --publish never
+        env:
           VIBY_REQUIRE_CHANGELOG: '1'
+
+      - name: Verify the Windows update metadata
+        run: node scripts/publish-release.mjs validate-windows dist
+
+      - name: Upload the Windows packages to Actions
+        id: packages
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: desktop-release-windows-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/Viby-windows-x64.exe
+            desktop/dist/Viby-windows-x64.exe.blockmap
+            desktop/dist/latest.yml
 
   publish-release:
     name: Publish the finished release
-    needs: [macos, windows]
+    needs: [prepare-release, macos, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-release-publisher
+      cancel-in-progress: false
+      queue: max
     steps:
-      # Checkout is only needed for the signing script. `-R` keeps gh's target
-      # explicit, so the job cannot act on the wrong repository.
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
-      - name: Download the installers
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p artifacts
-          gh release download "$GITHUB_REF_NAME" --dir artifacts \
-            --pattern "Viby-*" -R "$GITHUB_REPOSITORY"
+      - name: Install the locked validation dependency
+        working-directory: desktop
+        run: npm ci --omit=dev --ignore-scripts
 
-      # Releases are signed when the signing key secret exists. If the public
-      # key is committed in desktop/src/main/update-key.ts but this secret is missing,
-      # installed builds will reject the release — that is the point: a release
-      # without a manifest must not be able to bypass verification.
-      - name: Sign the update manifest
+      - name: Require all three artifact IDs
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VIBY_UPDATE_KEY: ${{ secrets.VIBY_UPDATE_KEY }}
+          MAC_ARTIFACT: ${{ needs.macos.outputs.artifact }}
+          WINDOWS_ARTIFACT: ${{ needs.windows.outputs.artifact }}
+          NOTES_ARTIFACT: ${{ needs.prepare-release.outputs.notes-artifact }}
         run: |
-          if [ ! -f desktop/src/main/update-key.ts ]; then
-            echo "::error::Cannot find the desktop update key module."
-            exit 1
-          fi
-          if [ -z "$VIBY_UPDATE_KEY" ]; then
-            # A pinned public key means every installed build requires a signed
-            # manifest (release-feed.ts fails closed). Publishing anyway creates
-            # a release no existing install can update to.
-            if grep -Eq "UPDATE_PUBLIC_KEY = '[^']+'" desktop/src/main/update-key.ts; then
-              echo "::error::VIBY_UPDATE_KEY is not set, but desktop/src/main/update-key.ts pins a public key."
-              echo "Refusing to publish an update that every installed build will reject."
+          for id in "$MAC_ARTIFACT" "$WINDOWS_ARTIFACT" "$NOTES_ARTIFACT"; do
+            if [[ ! "$id" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::A required artifact was not uploaded."
               exit 1
             fi
-            echo "::warning::VIBY_UPDATE_KEY is not set — publishing without a signed update manifest."
-            exit 0
-          fi
-          node desktop/scripts/update-manifest.mjs sign artifacts
-          gh release upload "$GITHUB_REF_NAME" artifacts/update-manifest.json \
-            -R "$GITHUB_REPOSITORY" --clobber
+          done
 
-      - name: Flip the draft release live
+      - name: Download the candidate packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.macos.outputs.artifact }},${{ needs.windows.outputs.artifact }}
+          path: ${{ runner.temp }}/desktop-release-assets
+          merge-multiple: true
+
+      - name: Download the checked release notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare-release.outputs.notes-artifact }}
+          path: ${{ runner.temp }}/desktop-release-notes
+
+      - name: Verify the complete build inventory
+        run: node desktop/scripts/publish-release.mjs validate-build "$RUNNER_TEMP/desktop-release-assets"
+
+      - name: Sign the update manifest
+        env:
+          VIBY_UPDATE_KEY: ${{ secrets.VIBY_UPDATE_KEY }}
+        run: node desktop/scripts/update-manifest.mjs sign "$RUNNER_TEMP/desktop-release-assets"
+
+      - name: Upload, verify and publish the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          TAG_OBJECT: ${{ needs.prepare-release.outputs.tag-object }}
+        run: |
+          node desktop/scripts/publish-release.mjs publish "$RUNNER_TEMP/desktop-release-assets" \
+            "$RUNNER_TEMP/desktop-release-notes/release-notes.md" "$TAG_OBJECT"

@@ -221,7 +221,7 @@ Find the row for what you changed; run what it lists.
 | `src/main/background.ts`, `src/main/lifecycle.ts` | e2e `settings` · manual: close-to-tray hides the window and keeps playback, tray Quit exits |
 | `src/main/taskbar.ts` | manual Windows: taskbar previous/play/next, progress and overlay controls |
 | `src/main/updater*.ts`, `updater-manual.ts`, `update-key.ts`, `release-feed.ts`, `update-manifest.ts`, `src/renderer/lib/updates.svelte.ts` | unit `version`, `updates` · manual update smoke test (Windows) |
-| `.github/workflows/release.yml`, `scripts/check-release-notes.mjs` | unit `release-notes` · inspect the draft release body on the next tag |
+| Desktop release workflows, `scripts/publish-release.mjs`, `scripts/check-macos-packages.sh`, `scripts/check-release-notes.mjs`, `src/shared/update-manifest.mjs` | `node --test tests/publish-release.test.mjs`, unit `release-notes` and `updates`, and the read-only rehearsal with same-version installers and a disposable signing key |
 | `src/main/json-store.ts` | unit `library` · e2e `library`, `resume` |
 | `src/main/downloads/**`, `src/main/network.ts` | unit `downloads-store`, `downloads-manager`, `network` · e2e `offline`, `playback` |
 | `src/renderer/lib/download-jobs.ts`, `download-groups.ts`, `DownloadPanel.svelte`, `SidePanel.svelte` | unit `download-jobs`, `download-groups` · e2e `queue`, `lyrics` (shared panel shell) · visual check of the downloads panel |

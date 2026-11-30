@@ -7,6 +7,7 @@ on:
     paths:
       - 'desktop/**'
       - 'backend/account-backend.json'
+      - 'scripts/check-release-notes.mjs'
       - 'scripts/release-changelog.mjs'
       - '.github/workflows/desktop-package-check.yml'
       - '.github/workflows/release.yml'
@@ -50,53 +51,93 @@ jobs:
 
       - run: npm run typecheck
 
-      - name: Build a newer Windows installer for the upgrade test
+      - name: Set up release notes in this runner's local checkout
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          git -c user.name="Ondavi CI" -c user.email="ondavi-ci@example.invalid" -c tag.gpgSign=false \
+            tag --force --annotate --cleanup=verbatim --file tests/fixtures/desktop-release-notes.md "v$version"
+
+      - name: Build the Windows release candidate (x64)
+        if: runner.os == 'Windows'
+        env:
+          VIBY_REQUIRE_CHANGELOG: '1'
+        run: npm run dist:win -- --publish never
+
+      - name: Check candidate metadata and run publishing regression tests
         if: runner.os == 'Windows'
         run: |
-          npm version patch --no-git-tag-version
+          node scripts/publish-release.mjs validate-windows dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run dist:win -- --publish never
+          node --test tests/publish-release.test.mjs
 
-      - name: Upload Windows packages
+      - name: Upload the Windows release candidate
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: desktop-windows-x64
+          name: desktop-candidate-windows-x64
+          overwrite: true
           if-no-files-found: error
           path: |
             desktop/dist/Viby-windows-x64.exe
             desktop/dist/Viby-windows-x64.exe.blockmap
             desktop/dist/latest.yml
 
-      - name: Test Windows upgrade from v0.7.0
+      - name: Build and test a separate Windows upgrade fixture
         if: runner.os == 'Windows'
-        run: ./tests/windows-upgrade.ps1
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'desktop-upgrade-fixture'
+          npm version patch --no-git-tag-version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run dist:win -- --publish never "--config.directories.output=$output"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/windows-upgrade.ps1 -CandidateInstaller (Join-Path $output 'Viby-windows-x64.exe')
 
-      - name: Build both macOS installers
+      - name: Build both macOS release candidates
         if: runner.os == 'macOS'
         env:
           # Exercise the ad-hoc bundle seal without signing credentials.
           CSC_FOR_PULL_REQUEST: 'true'
+          VIBY_REQUIRE_CHANGELOG: '1'
         run: npm run dist:mac -- --publish never
 
-      - name: Verify macOS bundle seals and filenames
+      - name: Verify both disk images and name the installers
         if: runner.os == 'macOS'
-        run: |
-          for app in dist/mac/Viby.app dist/mac-arm64/Viby.app; do
-            codesign --verify --strict --verbose=2 "$app"
-            plist="$app/Contents/Info.plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$plist")" = Viby
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = Ondavi
-          done
-          mv dist/Viby-macos-x64.dmg dist/Viby-macos-intel.dmg
-          mv dist/Viby-macos-arm64.dmg dist/Viby-macos-arm.dmg
+        run: bash scripts/check-macos-packages.sh
 
-      - name: Upload macOS packages
+      - name: Upload both macOS release candidates
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: desktop-macos
+          name: desktop-candidate-macos
+          overwrite: true
           if-no-files-found: error
           path: |
             desktop/dist/Viby-macos-intel.dmg
             desktop/dist/Viby-macos-arm.dmg
+
+  release-rehearsal:
+    name: Verify the combined desktop release candidate
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Install the locked validation dependency
+        working-directory: desktop
+        run: npm ci --omit=dev --ignore-scripts
+      - name: Download only the release candidates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-candidate-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/desktop-release-assets
+      - name: Sign with a disposable key and validate the candidate
+        run: |
+          node desktop/scripts/publish-release.mjs rehearse "$RUNNER_TEMP/desktop-release-assets" \
+            desktop/tests/fixtures/desktop-release-notes.md
