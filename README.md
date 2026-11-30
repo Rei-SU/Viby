@@ -6,8 +6,8 @@
 
 <p align="center">
   <strong>Music first. Everything else can wait.</strong><br />
-  An ad-free desktop music player for macOS and Windows. Local by default,
-  with an optional account that keeps your library in step.
+  An ad-free music player for macOS and Windows, with a native Android developer preview.
+  Local by default, with an optional account that keeps your library in step.
 </p>
 
 <p align="center">
@@ -37,7 +37,11 @@ Download the latest release with the badges above: **Apple silicon** for an M-se
 
 **Windows.** Run the installer. It installs for your user account without administrator access.
 
+**Android.** Build the developer preview from source using the [Android setup](#android). The debug build includes the network catalog and playback. The release build currently supports local audio.
+
 ## What it does
+
+### Desktop
 
 - **A player that behaves.** Queue, shuffle, repeat, media keys, resume where you left off, and a cache that makes a replay instant. Quality is either best available or a 64 kbps data saver, and it is never silently downgraded.
 - **A queue you can shape.** The queue docks beside the page: reorder it with the grip or the keyboard, or drag any song from search, an album or your history straight into it.
@@ -51,6 +55,10 @@ Download the latest release with the badges above: **Apple silicon** for an M-se
 - **Actions where you are.** Right-click any song or release for Play next, Add to queue, Add to playlist, Like, Download and Go to artist or album. The menu works from the keyboard and flips at the window edge.
 - **Small things that add up.** Search from the titlebar (`⌘K` / `Ctrl K` or `/`), a full set of player shortcuts, launch at login with an optional minimized start, optional close-to-tray playback, Windows taskbar controls, and a What's New sheet after an update.
 - **Quiet by design.** A near-monochrome interface with one green active-state accent, a slim icon rail, and a light footprint — under 400 MB at idle in our macOS tests.
+
+### Android preview
+
+The native Kotlin and Compose app has background and lock-screen playback, a local library and playlists, listening history, and optional library sync and Connect with desktop. The debug preview also supports network search, offline downloads, and synced lyrics. See the [Android progress log](docs/mobile/android-progress.md) for the feature list, screenshots, and device test results.
 
 ## A closer look
 
@@ -83,11 +91,17 @@ Download the latest release with the badges above: **Apple silicon** for an M-se
 
 ## Build from source
 
-Requirements: **Node.js 22.12+** (required by Electron 45), npm, and the platform you are building for.
-
 ```bash
 git clone https://github.com/Rei-SU/Viby.git ondavi
-cd ondavi/desktop
+cd ondavi
+```
+
+### Desktop (macOS and Windows)
+
+Install **Node.js 22.12+** and npm. Run the following commands from the repository root.
+
+```bash
+cd desktop
 npm install
 npm run runtime   # fetch the pinned playback runtime (once)
 npm run dev
@@ -100,7 +114,31 @@ npm run dist:mac   # macOS DMGs — Apple silicon + Intel
 npm run dist:win   # Windows x64 installer
 ```
 
-Packaged builds need no Python install, no configuration file and no first-run setup screen.
+Packaged desktop builds need no Python install, no configuration file and no first-run setup screen.
+
+### Android
+
+Open `mobile/` in Android Studio as a Gradle project. Install **Android SDK Platform 37.0**, **Build-Tools 36.0.0**, and **Platform-Tools**. The app targets API 36 and runs on API 26 and later. For command-line builds, use JDK 17 and point `JAVA_HOME` and `ANDROID_HOME` at your JDK and SDK if they are unset.
+
+Run the commands for your platform from the repository root. Start an emulator or connect an Android device with USB debugging enabled before running the install task.
+
+**macOS or Linux**
+
+```bash
+cd mobile
+./gradlew :app:assembleDebug
+./gradlew :app:installDebug
+```
+
+**Windows PowerShell**
+
+```powershell
+cd mobile
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:installDebug
+```
+
+From `mobile/`, run `:app:lintDebug` with the same Gradle wrapper. With a device or emulator connected, run `:app:connectedDebugAndroidTest` for the instrumented test suite. CI builds and lints both debug and release and runs the instrumented tests on an API 36 emulator. [Android CI](.github/workflows/android-ci.yml)
 
 ## Privacy
 
@@ -113,8 +151,8 @@ Signing in is optional. While signed in, favourites, playlists, saved albums, hi
 Ondavi is intentionally small and opinionated, and contributions are welcome.
 
 - Open an issue before a large feature or refactor; small fixes can go straight to a PR.
-- Keep PRs focused, match the existing Svelte/TypeScript style, and keep the UI monochrome.
-- Run `npm run typecheck` and the suites in [TESTING.md](docs/desktop/TESTING.md) for the files you changed.
+- Keep PRs focused, follow the conventions of the platform you’re changing, and keep the UI monochrome.
+- For desktop changes, run `npm run typecheck` and the relevant suites in the [desktop test guide](docs/desktop/TESTING.md). For Android changes, run the checks in the [Android setup](#android).
 - No ads, paywalls, tracking, telemetry or bundled credentials — ever. Accounts are optional and exist only as a home for backup and sync; they never unlock playback.
 - Don't commit `.env` files, cookies, downloaded audio or the vendored runtime.
 
@@ -124,4 +162,4 @@ The full rules live in [CONTRIBUTING.md](CONTRIBUTING.md). Be decent to each oth
 
 Apache-2.0 — see [LICENSE](LICENSE). The Ondavi name and logo are not covered by the license.
 
-<p align="center"><sub>Built with Electron, Svelte and TypeScript. Lyrics by LRCLIB.<br />Ondavi is an independent project, not affiliated with any music service or rights holder.</sub></p>
+<p align="center"><sub>Built with Electron, Svelte and TypeScript on desktop, and Kotlin, Jetpack Compose and Media3 on Android. Lyrics by LRCLIB.<br />Ondavi is an independent project, not affiliated with any music service or rights holder.</sub></p>
