@@ -6,13 +6,16 @@ import { join } from 'node:path'
  * Runs the Node-side suites (no app required).
  *
  *   node tests/unit.mjs lyrics library
- *   node tests/unit.mjs            # all
+ *   node tests/unit.mjs            # regular suites
+ *   node tests/unit.mjs catalog-live resolver-live
  */
 const suites = {
   resolver: { file: 'resolver.test.ts', electron: true },
+  'resolver-live': { file: 'resolver-live.test.ts', electron: true },
   'resolver-cooldown': { file: 'resolver-cooldown.test.ts', electron: true },
   innertube: { file: 'innertube.test.ts' },
   catalog: { file: 'catalog.test.ts' },
+  'catalog-live': { file: 'catalog-live.test.ts' },
   thumbs: { file: 'thumbs.test.ts' },
   'artist-shelves': { file: 'artist-shelves.test.ts' },
   library: { file: 'library.test.ts', electron: true },
@@ -74,7 +77,7 @@ if (unknown.length > 0) {
   process.exit(2)
 }
 
-const selected = requested.length > 0 ? requested : Object.keys(suites)
+const selected = requested.length > 0 ? requested : Object.keys(suites).filter((name) => !name.endsWith('-live'))
 // On Windows, bin/esbuild is a Node.js shim, so it must be run through Node.
 // On macOS/Linux npm replaces it with the native esbuild executable, so run it
 // directly. The `.bin` shim is not resolvable by execFileSync on Windows.
