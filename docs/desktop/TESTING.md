@@ -36,7 +36,8 @@ by electron-builder. `resources/bin/yt-dlp.pyz` is vendored alongside it.
 
 ```bash
 node tests/unit.mjs lyrics library     # targeted
-node tests/unit.mjs                    # all
+node tests/unit.mjs                    # regular suites
+node tests/unit.mjs catalog-live resolver-live # live YouTube smoke checks
 ```
 
 Each suite bundles itself with esbuild; `electron` is aliased to a stub for the
@@ -44,10 +45,12 @@ ones that touch main-process modules.
 
 | Suite | Covers |
 |---|---|
-| `resolver` | yt-dlp runner, client selection, parsing, URL cache, no-direct-URL fallback |
+| `resolver` | fake yt-dlp runner, parsing errors, quality tiers, cache hits and persistence across a restart |
+| `resolver-live` | bundled yt-dlp resolves a real playable stream and reports elapsed time |
 | `resolver-cooldown` | bot checks and HTTP 429, cached playback during cooldown, blocked downloads and retry after expiry, using a fake runner |
 | `innertube` | parsing of a captured response, search filters, browse, YouTube's release labels |
-| `catalog` | live catalog: filters, ranking, artist shelves, radio, audio-first |
+| `catalog` | fixture-backed audio-first matching, wrong-artist rejection, and Home song artist links |
+| `catalog-live` | live search filters, artist shelves, radio, audio-first matching, and Home browse |
 | `thumbs` | thumbnail URLs across surfaces + CDN status |
 | `artist-shelves` | prints an artist page's real shelf structure (diagnostic) |
 | `library` | favourites, saved releases and playlists CRUD, persistence, self-healing |
@@ -207,8 +210,8 @@ Find the row for what you changed; run what it lists.
 
 | You changed | Run |
 |---|---|
-| `src/main/ytdlp/**` | unit `resolver` (incl. the data-saver ceiling) · e2e `playback` |
-| `src/main/innertube/**` | unit `innertube`, `catalog`, `thumbs`, `audio-track-pick` · e2e `images`, `navigation`, `home` |
+| `src/main/ytdlp/**` | unit `resolver` (incl. the data-saver ceiling) · smoke `resolver-live` · e2e `playback` |
+| `src/main/innertube/**` | unit `innertube`, `catalog`, `thumbs`, `audio-track-pick` · smoke `catalog-live` · e2e `images`, `navigation`, `home` |
 | `src/main/lyrics.ts` | unit `lyrics` · e2e `lyrics` |
 | `src/main/bounded-body.ts` | unit `bounded-body` · e2e `lyrics`, `import` |
 | `src/main/import/**` | unit `import`, `spotify`, `main-guards` · e2e `import` |
@@ -264,7 +267,7 @@ Find the row for what you changed; run what it lists.
 | `src/renderer/styles/global.css` | visual check · e2e `images` as a sanity pass |
 | `src/shared/**`, `src/preload/**`, `src/renderer/lib/api.ts` | **everything** (contract) |
 | `electron.vite.config.ts`, `package.json`, `electron-builder.yml` | build + launch smoke test; e2e `images` |
-| `scripts/fetch-runtime.mjs`, `src/main/ytdlp/binary.ts` | unit `resolver` (asserts the vendored runtime) · packaged smoke test (below) |
+| `scripts/fetch-runtime.mjs`, `src/main/ytdlp/binary.ts` | unit `resolver` · smoke `resolver-live` (asserts the vendored runtime) · packaged smoke test (below) |
 | `src/main/ytdlp/resolver.ts` | unit `resolver`, `resolver-cooldown` · e2e `playback`, `autoplay` · manual: browse and hover without issuing stream resolves, then play and check the next track |
 | `scripts/make-icons.py`, `resources/icon.*`, `src/main/menu.ts` | `npm run icons` · `npm run dist:dir` · check `CFBundleIconFile` and the packaged menu name |
 

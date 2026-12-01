@@ -1,164 +1,92 @@
-/**
- * End-to-end resolver test, run outside Electron with a stubbed `app` module.
- *
- * This is the regression test for the bug where a failing yt-dlp run printed the
- * literal string "null" on stdout and exit code 1, which we treated as data —
- * producing "Cannot read properties of null (reading 'id')" and hiding the real
- * reason. Run with:
- *
- *   npx esbuild tests/resolver.test.ts --bundle --platform=node --format=esm \
- *     --alias:@shared=./src/shared --alias:electron=./tests/electron-stub.ts \
- *     --outfile=/tmp/resolver.mjs && node /tmp/resolver.mjs
- */
-import { mkdtempSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mock } from 'node:test'
+import { shouldReplaceZipapp } from '../src/main/ytdlp/binary'
+import type { RunResult } from '../src/main/ytdlp/exec'
 import { Resolver, ResolveError } from '../src/main/ytdlp/resolver'
-import { runnerInfo, shouldReplaceZipapp } from '../src/main/ytdlp/binary'
 
-let failures = 0
+const trackId = 'dQw4w9WgXcQ'
+const unavailableId = 'aaaaaaaaaaa'
+const url = `https://music.youtube.com/watch?v=${trackId}`
+const bestUrl = 'https://example.invalid/best.m4a'
+const cappedUrl = 'https://example.invalid/capped.m4a'
+let calls = 0
 
-function check(label: string, condition: boolean, detail = ''): void {
-  if (!condition) failures++
-  console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` — ${detail}` : ''}`)
+function audioFormat(url: string, abr: number) {
+  return { url, abr, ext: 'm4a', protocol: 'https', vcodec: 'none', acodec: 'aac' }
 }
 
-async function expectFailure(label: string, input: string, wantKind: string): Promise<void> {
-  const started = Date.now()
-  try {
-    const result = await resolver.resolve(input)
-    check(label, false, `resolved instead of failing: ${result.track.id}`)
-  } catch (err) {
-    const ms = Date.now() - started
-    const isResolveError = err instanceof ResolveError
-    const kind = isResolveError ? (err as ResolveError).kind : 'TypeError/other'
-    const message = err instanceof Error ? err.message : String(err)
-    check(
-      label,
-      kind === wantKind && !/Cannot read properties? of null/.test(message),
-      `${ms}ms, kind=${kind}, message="${message.slice(0, 90)}"`
-    )
-  }
+function fakeResolver() {
+  return new Resolver(
+    async (_command, args): Promise<RunResult> => {
+      calls++
+      if (args.at(-1)?.endsWith(unavailableId)) {
+        return { code: 1, stdout: 'null', stderr: 'ERROR: This video is unavailable', timedOut: false }
+      }
+      return {
+        code: 0,
+        stdout: JSON.stringify({
+          id: trackId, title: 'Never Gonna Give You Up',
+          artist: 'Rick Astley', album: 'Whenever You Need Somebody', duration: 213,
+          thumbnail: 'https://example.invalid/cover.jpg', webpage_url: url,
+          formats: [audioFormat(bestUrl, 130), audioFormat(cappedUrl, 58)]
+        }),
+        stderr: '',
+        timedOut: false
+      }
+    },
+    async () => ({ command: 'fake', prefix: [], path: 'fake', kind: 'binary' })
+  )
 }
 
-const resolver = new Resolver()
+function failureKind(kind: ResolveError['kind']) {
+  return (error: unknown) => error instanceof ResolveError && error.kind === kind
+}
 
-console.log('resolver regression tests\n')
+assert.equal(shouldReplaceZipapp('2026.10.26', '2026.08.19'), true)
+assert.equal(shouldReplaceZipapp('2026.10.21', '2026.10.26'), false)
+assert.equal(shouldReplaceZipapp('2026.10.26', '2026.10.26'), false)
+assert.equal(shouldReplaceZipapp('2026.10.26', null), true)
+assert.equal(shouldReplaceZipapp('nightly', '2026.10.26'), false)
+assert.equal(shouldReplaceZipapp('2026.10.26', '2026.10.26.1'), false)
+console.log('  PASS  bundled yt-dlp replaces only stale or unknown managed versions')
 
-const info = await runnerInfo()
-console.log(`runner: ${info.kind} · ${info.runtime} · ${info.version} · ${info.path}\n`)
-check('runs on the vendored Python (no system dependency)', info.runtime === 'bundled', info.runtime)
-
-// A new app release ships a newer zipapp. Existing installs keep their copy in
-// userData, so the bundle must win — but never over a copy the user updated
-// from Settings, which can be newer than the bundle.
-check(
-  'a newer bundled zipapp replaces a stale managed copy',
-  shouldReplaceZipapp('2026.10.26', '2026.08.19')
-)
-check(
-  'an older bundled zipapp never downgrades a newer managed copy',
-  !shouldReplaceZipapp('2026.10.21', '2026.10.26')
-)
-check(
-  'the same version keeps the managed copy',
-  !shouldReplaceZipapp('2026.10.26', '2026.10.26')
-)
-check(
-  'an unknown managed version is replaced',
-  shouldReplaceZipapp('2026.10.26', null)
-)
-check(
-  'unparseable versions never trigger a replace',
-  !shouldReplaceZipapp('nightly', '2026.10.26') &&
-    !shouldReplaceZipapp('2026.10.26', '2026.10.26.1')
-)
-
-// The exact failure that reached the user: a video that does not exist. Before
-// the fix this crashed with "Cannot read properties of null (reading 'id')".
-await expectFailure('unavailable video gives a readable reason', 'aaaaaaaaaaa', 'unavailable')
-
-// A playlist link is an import target, not something to hand to yt-dlp.
-await expectFailure(
-  'playlist link is rejected with a clear message',
-  'https://music.youtube.com/playlist?list=PLw-VjHDlEOgvtnnnqXhfvfOdlFTBz5SxS',
-  'playlist'
-)
-
-// Cancelling must be reported as a cancel, not as a 60-second timeout.
+const dir = mkdtempSync(join(tmpdir(), 'ondavi-resolver-test-'))
+mock.timers.enable({ apis: ['setTimeout'] })
 try {
+  const resolver = fakeResolver()
+  await assert.rejects(resolver.resolve(unavailableId), failureKind('unavailable'))
+  await assert.rejects(resolver.resolve('https://music.youtube.com/playlist?list=test'), failureKind('playlist'))
   const controller = new AbortController()
   controller.abort()
-  await resolver.resolve('dQw4w9WgXcQ', { signal: controller.signal, force: true })
-  check('aborted resolve reports cancellation', false, 'resolved anyway')
-} catch (err) {
-  check(
-    'aborted resolve reports cancellation',
-    err instanceof ResolveError && (err as ResolveError).kind === 'cancelled',
-    err instanceof Error ? err.message : String(err)
-  )
-}
+  await assert.rejects(resolver.resolve(trackId, { signal: controller.signal }), failureKind('cancelled'))
+  assert.equal(calls, 1, 'playlist and cancelled requests never run yt-dlp')
+  console.log('  PASS  null output, playlists, and cancellation return the expected errors')
 
-// And the happy path still works: a real track resolves to something playable.
-try {
-  const started = Date.now()
-  const result = await resolver.resolve('dQw4w9WgXcQ')
-  const elapsed = Date.now() - started
-  check(
-    'real track resolves to a playable stream',
-    Boolean(result.stream.url) && result.track.title.length > 0,
-    `${elapsed}ms, client=${result.client}, kind=${result.stream.kind}, ` +
-      `${result.stream.ext}${result.stream.bitrateKbps ? ` ${result.stream.bitrateKbps}kbps` : ''}, ` +
-      `"${result.track.title.slice(0, 40)}"`
-  )
-  check('cold resolve is fast enough to stream', elapsed < 8_000, `${elapsed}ms (target < 8000ms)`)
+  const best = await resolver.resolve(trackId)
+  assert.equal(best.stream.url, bestUrl)
+  assert.equal(await resolver.resolve(url), best)
+  assert.ok(resolver.hasCached(trackId))
+  assert.ok(!resolver.hasCached(trackId, 64))
+  const capped = await resolver.resolve(trackId, { maxKbps: 64 })
+  assert.equal(capped.stream.url, cappedUrl)
+  assert.equal(capped.stream.bitrateKbps, 58)
+  assert.equal(await resolver.resolve(url, { maxKbps: 64 }), capped)
+  assert.equal(calls, 3, 'only cache misses run yt-dlp')
+  console.log('  PASS  cache keys normalize video IDs and keep quality tiers separate')
 
-  // In-memory hit: the path a hover prefetch leaves behind for the click.
-  const cachedStart = Date.now()
-  const again = await resolver.resolve('https://music.youtube.com/watch?v=dQw4w9WgXcQ')
-  const cachedMs = Date.now() - cachedStart
-  check(
-    'warm resolve is instant',
-    cachedMs < 50 && again.stream.url === result.stream.url,
-    `${cachedMs}ms`
-  )
-  check('hasCached knows about it', resolver.hasCached('dQw4w9WgXcQ'))
-
-  // Data saver: the ceiling must actually be applied, and the result must be
-  // keyed separately so a quality switch cannot reuse the wrong stream URL.
-  const capped = await resolver.resolve('dQw4w9WgXcQ', { maxKbps: 64, force: true })
-  const cappedKbps = capped.stream.bitrateKbps ?? 0
-  check(
-    'data saver stays under the ceiling',
-    Boolean(capped.stream.url) && cappedKbps > 0 && cappedKbps <= 70,
-    `${capped.stream.ext} ${cappedKbps}kbps`
-  )
-  check(
-    'data saver does not reuse the best-quality URL',
-    capped.stream.url !== result.stream.url,
-    `${cappedKbps}kbps vs ${result.stream.bitrateKbps ?? '?'}kbps`
-  )
-  check('quality tiers cache separately', resolver.hasCached('dQw4w9WgXcQ', 64))
-
-  // Disk hit: what makes a restart feel instant.
-  const file = join(mkdtempSync(join(tmpdir(), 'viby-urlcache-')), 'stream-urls.json')
+  const file = join(dir, 'stream-urls.json')
   resolver.attachUrlCache(file)
-  await resolver.resolve('dQw4w9WgXcQ')
-  await new Promise((r) => setTimeout(r, 1_200))
-
-  const fresh = new Resolver()
-  fresh.attachUrlCache(file)
-  const diskStart = Date.now()
-  const fromDisk = await fresh.resolve('dQw4w9WgXcQ')
-  const diskMs = Date.now() - diskStart
-  check(
-    'URL cache survives a restart',
-    diskMs < 50 && fromDisk.stream.url === result.stream.url,
-    `${diskMs}ms from disk`
-  )
-} catch (err) {
-  check('real track resolves to a playable stream', false, err instanceof Error ? err.message : String(err))
+  mock.timers.runAll()
+  const restarted = fakeResolver()
+  restarted.attachUrlCache(file)
+  assert.deepEqual(await restarted.resolve(trackId), best)
+  assert.deepEqual(await restarted.resolve(url, { maxKbps: 64 }), capped)
+  assert.equal(calls, 3, 'both quality tiers survived restart without another yt-dlp call')
+  console.log('  PASS  both quality tiers survive a resolver restart')
+} finally {
+  mock.timers.reset()
+  rmSync(dir, { recursive: true, force: true })
 }
-
-console.log(`\n${failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`}`)
-process.exit(failures === 0 ? 0 : 1)
