@@ -186,7 +186,19 @@
                       </span>
                     </div>
                   </div>
-                  {#if device.track}{@render handoff(device)}{/if}
+                  {#if device.track || connect.canMovePlayback}
+                    <div class="device-actions">
+                      {#if connect.canMovePlayback}
+                        <button
+                          class="handoff"
+                          aria-label={'Move playback to ' + device.name}
+                          disabled={connect.busyId !== ''}
+                          onclick={() => void connect.moveTo(device)}
+                        >Move playback</button>
+                      {/if}
+                      {#if device.track}{@render handoff(device)}{/if}
+                    </div>
+                  {/if}
                   {@render controls(device)}
                 </div>
               {/each}
@@ -384,6 +396,13 @@
 
   .device-identity {
     min-width: 0;
+  }
+
+  .device-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
   .device-icon {

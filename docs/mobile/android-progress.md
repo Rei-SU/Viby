@@ -27,7 +27,7 @@ Update this document after each completed Android task. Record what changed, whi
 | Priority | Work |
 | --- | --- |
 | Next · Account and library sync verification | Desktop library transfer to Android passed on the Galaxy S25. Use an isolated Supabase project to verify Android-to-desktop edits, concurrent changes, recovery, sign-out, account changes, export and deletion. The migration that retains deletions for long-offline clients passed local PostgreSQL checks and still needs deployment. [Architecture](android-architecture.md#local-library-and-desktop-interoperability) |
-| Connect verification | Use the same isolated setup to check Android-to-desktop and desktop-to-Android remote controls, failed and successful handoffs, mirrored lyrics, foreground restrictions and audio focus. [Connect contract](../../desktop/src/shared/connect.ts) |
+| Connect UX · Deferred | Make the direction of each handoff clearer across Android and desktop. Improve feedback while the receiving device starts playback and when a device is unavailable or the transfer fails. [Connect contract](../../desktop/src/shared/connect.ts) |
 | Signed-out device verification | Check playlist reordering and scrolling on long lists, notification and lock-screen artwork, metered networks, storage pressure, and process death on physical devices. Basic lock-screen controls, Bluetooth playback, headset controls and automatic Offline mode passed on the Galaxy S25. [Architecture](android-architecture.md#implementation-and-release) |
 | Visual design | The expanded player, Home, Search, Library and Settings have updated previews. Catalog detail and utility screens still need a visual follow-up. Final physical-device review, performance and accessibility checks remain. [Browse preview](android-ui-design/browse-review/README.md) · [Player preview](android-ui-design/player-review/README.md) |
 | Public release | Resolve which network catalog and audio resolver can ship. Verify clean installs, data retention across signed upgrades and the hosted update flow with the intended signing identity before publishing an APK. [Release plan](android-architecture.md#implementation-and-release) |
@@ -93,6 +93,11 @@ Reviewed all 196 commits through `main` at `5bebb27` and verified that the remot
 - Ondavi now stops playback when dismissed from Recents and restores the queue paused on reopen. Android Home and screen lock use normal background playback. [Media3 task removal](https://developer.android.com/media/media3/session/background-playback#stop-the-service)
 - On the emulator, Home and screen lock kept the music playing. Swiping the app out of Recents stopped it. Reopening restored the same 13-song queue, track, and playback position without starting audio.
 - Debug and release builds and lint passed. Installed the updated `0.7.0-dev` preview on the Galaxy S25.
+
+### 2026-12-01 · Android release parity and Connect handoff
+
+- Physical-device testing confirmed playback handoffs in both directions with the test-signed Android release and the desktop **Move playback** action. The tester confirmed the previously tested Android release features still worked.
+- The desktop regression covers outgoing handoffs, remote Play and incoming Android handoffs. The Android instrumentation suite passed 34 tests, including playback at the transferred position with fixture audio. [Desktop regression](../../desktop/tests/e2e/connect-handoff.mjs) · [Android playback test](../../mobile/app/src/androidTest/java/space/ondavi/android/MediaCacheTest.kt)
 
 ### 2026-11-28 · Shared accounts, Connect and Android release
 

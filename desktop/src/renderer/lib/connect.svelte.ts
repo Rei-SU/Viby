@@ -77,6 +77,10 @@ class ConnectStore {
     return this.others.find((device) => device.playing) ?? null
   }
 
+  get canMovePlayback(): boolean {
+    return this.available && !this.remote && !!player.current
+  }
+
   /** What every surface should show: the active device's track, else ours. */
   get activeTrack(): Track | null {
     const device = this.remote
@@ -240,6 +244,14 @@ class ConnectStore {
     if (!target) return false
     void this.send({ kind: 'transfer-in', target: target.id, session })
     return true
+  }
+
+  /** Give the local session to another device. Playback stops on its claim. */
+  async moveTo(device: ConnectDevice): Promise<void> {
+    if (!this.canMovePlayback || !this.others.some((entry) => entry.id === device.id)) return
+    const session = player.transferSession()
+    if (!session) return
+    await this.send({ kind: 'transfer-in', target: device.id, session: { ...session, playing: true } })
   }
 
   /** Ask another device to hand its session to this one. */
