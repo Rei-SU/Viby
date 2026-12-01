@@ -69,7 +69,7 @@ jobs:
         run: |
           node scripts/publish-release.mjs validate-windows dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test tests/publish-release.test.mjs
+          node --test tests/publish-release.test.mjs tests/prepare-release.test.mjs
 
       - name: Upload the Windows release candidate
         if: runner.os == 'Windows'

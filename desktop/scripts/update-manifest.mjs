@@ -11,8 +11,7 @@
  *     node desktop/scripts/update-manifest.mjs sign <dir>
  *     Writes <dir>/update-manifest.json covering the installers in <dir>.
  *
- * The release workflow runs the second form with the key from repository
- * secrets, so a compromised GitHub account cannot forge an update.
+ * The release workflow runs the second form inside its protected signing job.
  */
 import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:crypto'
 import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
@@ -73,21 +72,20 @@ async function generate() {
   console.log(`Public key written to desktop/src/main/update-key.ts — commit it.`)
   console.log(`Private key written to ${keyFile} (never commit it).`)
   console.log('')
-  console.log('Add it to GitHub: Settings -> Secrets and variables -> Actions -> New repository secret')
-  console.log('  Name:  VIBY_UPDATE_KEY')
-  console.log(`  Value: the entire contents of ${keyFile}`)
-  console.log('')
-  console.log('Once a key is pinned, the release workflow refuses to publish without this secret.')
+  console.log('The protected release signing job requires the private key that matches the pinned public key.')
 }
 
-async function signRelease(dir) {
+async function signRelease(dir, releaseVersion) {
   const pem = process.env.VIBY_UPDATE_KEY
   if (!pem) {
     console.error('VIBY_UPDATE_KEY is not set.')
     process.exit(1)
   }
 
-  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  if (releaseVersion !== undefined && !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(releaseVersion)) {
+    throw new Error('Use a stable desktop release version (X.Y.Z)')
+  }
+  const version = releaseVersion ?? JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version
   const files = {}
   for (const name of (await readdir(dir)).sort()) {
     if (!INSTALLER_RE.test(name)) continue
@@ -98,18 +96,18 @@ async function signRelease(dir) {
     process.exit(1)
   }
 
-  const manifest = { version: pkg.version, files, signature: signManifest(pkg.version, files, pem) }
+  const manifest = { version, files, signature: signManifest(version, files, pem) }
   await writeFile(join(dir, 'update-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-  console.log(`Signed ${Object.keys(files).length} installer(s) for ${pkg.version}.`)
+  console.log(`Signed ${Object.keys(files).length} installer(s) for ${version}.`)
 }
 
 async function main() {
-  const [command, argument] = process.argv.slice(2)
+  const [command, argument, releaseVersion] = process.argv.slice(2)
   if (command === 'generate') return generate()
-  if (command === 'sign' && argument) return signRelease(resolve(argument))
+  if (command === 'sign' && argument) return signRelease(resolve(argument), releaseVersion)
   console.error('Usage:')
   console.error('  node desktop/scripts/update-manifest.mjs generate')
-  console.error('  node desktop/scripts/update-manifest.mjs sign <artifact-dir>')
+  console.error('  node desktop/scripts/update-manifest.mjs sign <artifact-dir> [release-version]')
   process.exit(1)
 }
 

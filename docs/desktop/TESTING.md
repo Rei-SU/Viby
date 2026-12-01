@@ -104,8 +104,9 @@ running per-user install on a real machine.
 1. Install the current release (`Viby-windows-x64.exe`) and launch it.
 2. Open Settings → Updates → **Check for updates**. With no newer release it
    must say "You're up to date".
-3. Bump `package.json`, tag and push a newer `v*` release; wait for it to go
-   live.
+3. For an authorized live release check, use a newer version published through
+   the desktop release workflow. For a hosted rehearsal, use the separate
+   upgrade fixture in the desktop package check.
 4. In the installed build: check → **Download**. The progress bar must advance
    and reach 100%, then Ondavi must quit, install and relaunch by itself — no
    second click and no installer wizard.
@@ -221,7 +222,7 @@ Find the row for what you changed; run what it lists.
 | `src/main/background.ts`, `src/main/lifecycle.ts` | e2e `settings` · manual: close-to-tray hides the window and keeps playback, tray Quit exits |
 | `src/main/taskbar.ts` | manual Windows: taskbar previous/play/next, progress and overlay controls |
 | `src/main/updater*.ts`, `updater-manual.ts`, `update-key.ts`, `release-feed.ts`, `update-manifest.ts`, `src/renderer/lib/updates.svelte.ts` | unit `version`, `updates` · manual update smoke test (Windows) |
-| Desktop release workflows, `scripts/publish-release.mjs`, `scripts/check-macos-packages.sh`, `scripts/check-release-notes.mjs`, `src/shared/update-manifest.mjs` | `node --test tests/publish-release.test.mjs`, unit `release-notes` and `updates`, and the read-only rehearsal with same-version installers and a disposable signing key |
+| Desktop release workflows, `scripts/prepare-release.mjs`, `scripts/publish-release.mjs`, `scripts/update-manifest.mjs`, `scripts/check-macos-packages.sh`, `scripts/check-release-notes.mjs`, `src/shared/update-manifest.mjs` | `node --test tests/prepare-release.test.mjs tests/publish-release.test.mjs`, unit `release-notes` and `updates`, and the read-only rehearsal with same-version installers and a disposable signing key |
 | `src/main/json-store.ts` | unit `library` · e2e `library`, `resume` |
 | `src/main/downloads/**`, `src/main/network.ts` | unit `downloads-store`, `downloads-manager`, `network` · e2e `offline`, `playback` |
 | `src/renderer/lib/download-jobs.ts`, `download-groups.ts`, `DownloadPanel.svelte`, `SidePanel.svelte` | unit `download-jobs`, `download-groups` · e2e `queue`, `lyrics` (shared panel shell) · visual check of the downloads panel |

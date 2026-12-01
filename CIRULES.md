@@ -329,18 +329,16 @@ than overcounting a fix: users forgive a small number, not a surprise.
 - **Published tags are immutable.** Anyone who downloaded `v0.1.0` must be
   able to reproduce exactly that binary from the tag. If a release is broken,
   ship `v0.1.1` and say why.
-- While a release is still a **draft** and nothing was announced, moving the
-  tag is permitted — but treat it as an incident, not a workflow. The v0.1.0
-  tag was moved four times during bring-up; that exception is now closed.
+- Desktop release tags stay fixed from creation, including while a release
+  is a draft. If the commit or notes need a correction, use a new version.
 - **Never delete and recreate a published release to "reuse" a version.** A
   version is spent.
 
 ### 3.7 Pre-releases
 
-Any `v*` tag currently publishes as a normal release. Until the workflow marks
-`-beta.N` / `-rc.N` as GitHub pre-releases, do **not** push them: the suffix
-would be cosmetic and `latest.yml` would offer the beta to every installed
-client. Bump `prerelease: true` in the publish step before using them.
+The desktop release workflow accepts stable `vX.Y.Z` versions. A future beta
+channel needs a separate workflow and update feed so installed stable clients
+keep receiving stable releases.
 
 ### 3.8 Support window
 
@@ -368,19 +366,9 @@ fix is credible; a rewritten past is not.
 
 ### 3.11 Hotfixes
 
-When `main` has moved on and an installed version is broken:
-
-```bash
-git switch -c fix/0.1.1 v0.1.0        # branch from the broken release
-# minimal fix only — no refactors
-npm --prefix desktop version 0.1.1 --no-git-tag-version
-git commit -am "fix(player): ..."
-git tag -a v0.1.1 -m "Ondavi 0.1.1"
-git push origin fix/0.1.1 v0.1.1
-```
-
-Cherry-pick the fix back to `main` immediately, or the next release
-reintroduces the bug.
+Reproduce the issue from the broken release and open a focused fix against
+`main`. Once the fix merges and the exact commit passes the desktop checks,
+follow [Cutting a release](#42-cutting-a-release) for the next patch version.
 
 ### 3.12 Build metadata
 
@@ -450,12 +438,15 @@ npm --prefix desktop version 0.2.0 --no-git-tag-version
 git add desktop/package.json desktop/package-lock.json
 git commit -m "chore(release): 0.2.0"
 
-# 2. write the notes, tag the tested commit, push main and the tag together
-$EDITOR /tmp/viby-0.2.0-notes.md
-node scripts/check-release-notes.mjs /tmp/viby-0.2.0-notes.md
-git tag -a v0.2.0 --cleanup=verbatim -F /tmp/viby-0.2.0-notes.md
-git push origin main v0.2.0
+# 2. after the release PR merges, use the tested commit on protected main
+$EDITOR /tmp/ondavi-0.2.0-notes.md
+node scripts/check-release-notes.mjs /tmp/ondavi-0.2.0-notes.md
+git tag -a v0.2.0 --cleanup=verbatim -F /tmp/ondavi-0.2.0-notes.md "$RELEASE_SHA"
 ```
+
+After the tag is pushed, the desktop `Release` workflow is dispatched from
+`main` with that tag. Signing and publication use the `desktop-release`
+environment.
 
 `--cleanup=verbatim` is required: without it git treats lines starting with
 `#` as comments and silently deletes every `### Added` heading.
@@ -475,7 +466,7 @@ Before tagging:
 
 The release notes are the **annotated tag message**. They are written once,
 travel with the exact commit they describe, and become the GitHub release body
-verbatim; there is no separate changelog file to keep in sync. `prepare-release`
+with a compare link when a prior version exists. Authorization
 runs `scripts/check-release-notes.mjs`, which refuses the tag when a section is
 missing or empty, or when the text mentions internals such as hashes, manifests,
 build tooling or logs. A release cannot ship blank or debugging notes.
@@ -501,19 +492,19 @@ release.
 
 These are not preferences; the workflow depends on them:
 
-- Tag `v*` is the only trigger. Every asset is produced by the workflow: no
-  hand uploads, no hand-renamed files in a release.
-- `prepare-release` verifies `tag == package.json` and validates the annotated tag
-  notes. The build jobs upload installers and update metadata as Actions artifacts
-  with read-only repository access.
+- Production desktop releases start with a dispatch from protected `main`.
+  The workflow checks that the annotated tag points to a commit on `main`,
+  matches the desktop package version, and contains valid release notes.
+- Read-only build jobs check out that exact commit and upload the installers
+  and Windows update metadata as Actions artifacts.
 - macOS ships exactly two DMGs — `Viby-macos-arm.dmg` (Apple Silicon) and
   `Viby-macos-intel.dmg` — and no macOS auto-update artifacts (zip/blockmap) until signing exists.
   Windows ships `Viby-windows-x64.exe`, its `.blockmap` and `latest.yml`
   (§3.13).
-- Only the publish job may write to Releases. It verifies the final Windows
-  update metadata, the release notes and the signed manifest using the key
-  trusted by the released app. It then stages all six files and checks their
-  uploaded names, sizes and hashes before making the draft public.
+- The publish job is the only job with write access. It signs the update
+  manifest, checks it against the key trusted by installed clients, and checks
+  the downloaded Windows metadata. It then stages all six files and verifies
+  their uploaded names, sizes, and hashes before making the draft public.
 - Runs for the same tag are serialized, and only one desktop publish job runs
   at a time across tags. The publisher queue can hold up to 100 waiting jobs.
   A retry can replace an incomplete draft. A public release for that tag or a
@@ -600,7 +591,8 @@ product. Treat them as a public API.
 
 ### 6.3 What CI must never do
 
-- Publish or deploy from a PR build; only tag pushes publish.
+- Publish or deploy from a PR build. Desktop publication starts with a manual
+  dispatch from protected `main`.
 - Run with a write token against fork code.
 - Hide failure: no `|| true`, no `continue-on-error` on build/test steps, no
   silent retries.
@@ -689,12 +681,4 @@ node -p "require('./desktop/package.json').version"
 `Viby-windows-x64.exe` (plus `latest.yml` and `.blockmap`, Windows only). No
 version in any filename — the tag is the version (§3.13).
 
-**Release in four lines:**
-
-```bash
-(cd desktop && npm run typecheck && node tests/unit.mjs)
-npm --prefix desktop version 0.2.0 --no-git-tag-version
-git add desktop/package.json desktop/package-lock.json
-git commit -m "chore(release): 0.2.0"
-git tag -a v0.2.0 -m "Ondavi 0.2.0" && git push origin main v0.2.0
-```
+Use the release checklist in [Cutting a release](#42-cutting-a-release).

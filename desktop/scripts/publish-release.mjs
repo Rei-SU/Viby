@@ -247,9 +247,11 @@ async function main() {
     return
   }
   if (command === 'publish' && dir && notesFile && ref) {
+    const tag = process.env.DESKTOP_RELEASE_TAG
+    if (!tag?.startsWith('v')) throw new Error('Publishing requires the prepared desktop release tag')
     await publishRelease({
-      dir, version, ref, notes: await readFile(notesFile, 'utf8'),
-      tag: process.env.GITHUB_REF_NAME, repository: process.env.GITHUB_REPOSITORY,
+      dir, version: tag.slice(1), ref, notes: await readFile(notesFile, 'utf8'),
+      tag, repository: process.env.GITHUB_REPOSITORY,
       token: process.env.GH_TOKEN
     })
     return

@@ -387,3 +387,27 @@ test('a newer external release appearing during draft upload blocks promotion', 
   assert.equal(github.latest, 'v1.2.4')
   assert.equal(github.mutations.includes('PATCH'), false)
 })
+
+test('the signer uses the tag version in the existing manifest format', async (t) => {
+  const dir = await fixture(t)
+  const script = fileURLToPath(new URL('../scripts/update-manifest.mjs', import.meta.url))
+  const key = trustedKey.privateKey.export({ type: 'pkcs8', format: 'pem' })
+  const result = spawnSync(process.execPath, [script, 'sign', dir, version], {
+    env: { ...process.env, VIBY_UPDATE_KEY: key }, encoding: 'utf8'
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const signed = JSON.parse(await readFile(join(dir, 'update-manifest.json'), 'utf8'))
+  assert.deepEqual(verifyCandidateSignature(signed, publicKey), signedManifest())
+})
+
+test('manual publisher validates the tag version and rejects a disposable signature before GitHub writes', async (t) => {
+  const dir = await fixture(t)
+  const notesFile = fileURLToPath(new URL('./fixtures/desktop-release-notes.md', import.meta.url))
+  const script = fileURLToPath(new URL('../scripts/publish-release.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [script, 'publish', dir, notesFile, ref], {
+    env: { ...process.env, GITHUB_REF_NAME: 'main', DESKTOP_RELEASE_TAG: tag, GITHUB_REPOSITORY: 'example/ondavi', GH_TOKEN: 'fixture-token' },
+    encoding: 'utf8'
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /signature does not match the trusted release key/i)
+})

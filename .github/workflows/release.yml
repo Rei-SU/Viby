@@ -1,32 +1,34 @@
 name: Release
 
-# Push a v* tag -> build macOS (Intel + Apple Silicon) and Windows and publish
-# everything to a GitHub Release for that tag. To cut a release:
-#   1. Bump version in desktop/package.json and commit (it must match the tag).
-#   2. Write user-facing notes, then tag and push:
-#      git tag -a vX.Y.Z --cleanup=verbatim -F notes.md
-#      git push origin vX.Y.Z
-#
+# Dispatch from main with an existing annotated vX.Y.Z tag on main.
 # Platform jobs build and upload Actions artifacts with read-only permissions.
-# Only the final job can stage, verify, and publish a GitHub release.
+# Only the job in the desktop-release environment can sign and publish.
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Annotated desktop release tag
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+env:
+  DESKTOP_RELEASE_TAG: ${{ inputs.tag }}
+
 concurrency:
   # Keep the same tag lock across workflow versions and retry attempts.
-  group: release-${{ github.ref }}
+  group: release-refs/tags/${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   prepare-release:
     name: Verify tag and prepare release notes
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
+      release-commit: ${{ steps.tag.outputs.commit }}
       tag-object: ${{ steps.tag.outputs.object }}
       notes-artifact: ${{ steps.notes.outputs.artifact-id }}
     steps:
@@ -36,39 +38,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify the tag matches package.json
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="v$(node -p "require('./desktop/package.json').version")"
-          if [ "$TAG" != "$VERSION" ]; then
-            echo "::error::Tag $TAG doesn't match package.json version $VERSION. Bump the version, commit, then push a new tag."
-            exit 1
-          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
 
       # The annotated tag carries the release notes: they ship with the exact
       # commit they describe, with no separate file to maintain. The lint
       # rejects missing/empty sections and internal jargon, so a release
       # cannot ship debugging notes.
-      - name: Build and check release notes from the annotated tag
+      - name: Verify the tag commit is on main and check its release notes
         id: tag
-        run: |
-          git fetch --tags --force --quiet
-          TAG_REF="refs/tags/$GITHUB_REF_NAME"
-          TAG_COMMIT=$(git rev-parse "$TAG_REF^{commit}")
-          if [ "$TAG_COMMIT" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::The release tag no longer points to the checked-out commit."
-            exit 1
-          fi
-          TAG_OBJECT=$(git rev-parse "$TAG_REF")
-          git for-each-ref --format='%(contents)' "$TAG_REF" > release-notes.md
-          node scripts/check-release-notes.mjs release-notes.md
-          PREVIOUS=$(git describe --tags --match 'v*' --abbrev=0 "${TAG_OBJECT}^" 2>/dev/null || true)
-          if [ -n "$PREVIOUS" ]; then
-            printf '\n---\n\n**Full changelog:** https://github.com/%s/compare/%s...%s\n' \
-              "$GITHUB_REPOSITORY" "$PREVIOUS" "$GITHUB_REF_NAME" >> release-notes.md
-          fi
-          cat release-notes.md
-          echo "object=$TAG_OBJECT" >> "$GITHUB_OUTPUT"
+        run: node desktop/scripts/prepare-release.mjs
 
       - name: Upload release notes to Actions
         id: notes
@@ -92,6 +72,7 @@ jobs:
       # and bake the release notes into the app.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          ref: ${{ needs.prepare-release.outputs.release-commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -120,7 +101,7 @@ jobs:
           TAG_OBJECT: ${{ needs.prepare-release.outputs.tag-object }}
         run: |
           git fetch --tags --force
-          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$TAG_OBJECT"
+          test "$(git rev-parse "refs/tags/$DESKTOP_RELEASE_TAG")" = "$TAG_OBJECT"
 
       - name: Build (dmg, x64 and arm64)
         run: npm run dist:mac -- --publish never
@@ -154,6 +135,7 @@ jobs:
       # and bake the release notes into the app.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          ref: ${{ needs.prepare-release.outputs.release-commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -183,7 +165,7 @@ jobs:
           TAG_OBJECT: ${{ needs.prepare-release.outputs.tag-object }}
         run: |
           git fetch --tags --force
-          test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$TAG_OBJECT"
+          test "$(git rev-parse "refs/tags/$DESKTOP_RELEASE_TAG")" = "$TAG_OBJECT"
 
       - name: Build (NSIS installer, x64)
         run: npm run dist:win -- --publish never
@@ -205,9 +187,10 @@ jobs:
             desktop/dist/latest.yml
 
   publish-release:
-    name: Publish the finished release
+    name: Sign and publish the finished release
     needs: [prepare-release, macos, windows]
     runs-on: ubuntu-latest
+    environment: desktop-release
     permissions:
       contents: write
     concurrency:
@@ -217,6 +200,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -258,7 +242,7 @@ jobs:
       - name: Sign the update manifest
         env:
           VIBY_UPDATE_KEY: ${{ secrets.VIBY_UPDATE_KEY }}
-        run: node desktop/scripts/update-manifest.mjs sign "$RUNNER_TEMP/desktop-release-assets"
+        run: node desktop/scripts/update-manifest.mjs sign "$RUNNER_TEMP/desktop-release-assets" "${DESKTOP_RELEASE_TAG#v}"
 
       - name: Upload, verify and publish the draft
         env:
