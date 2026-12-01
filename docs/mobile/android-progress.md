@@ -1,6 +1,6 @@
 # Ondavi Android progress
 
-The Android preview uses the project’s shared `0.7.0` version with a `-dev` suffix. The preview began on `feat/mobile-app` and was tested on an Android Studio emulator and a Galaxy S25. The current release build plays local audio. The network catalog and resolver are available in the developer preview while the release distribution decision remains open. [Project version](../../desktop/package.json) · [Android architecture and release plan](android-architecture.md)
+Android uses the shared project version, with a `-dev` suffix for debug builds. Debug and release share the music catalog and playback provider. The release APK passed physical-device testing with a local test key. Public distribution requirements are recorded in the [Android distribution guide](../../mobile/DISTRIBUTION.md).
 
 Update this document after each completed Android task. Record what changed, which checks passed on each device, and the remaining work. Keep implementation and verification statuses distinct and tie them to source files where practical.
 
@@ -30,7 +30,7 @@ Update this document after each completed Android task. Record what changed, whi
 | Connect UX · Deferred | Make the direction of each handoff clearer across Android and desktop. Improve feedback while the receiving device starts playback and when a device is unavailable or the transfer fails. [Connect contract](../../desktop/src/shared/connect.ts) |
 | Signed-out device verification | Check playlist reordering and scrolling on long lists, notification and lock-screen artwork, metered networks, storage pressure, and process death on physical devices. Basic lock-screen controls, Bluetooth playback, headset controls and automatic Offline mode passed on the Galaxy S25. [Architecture](android-architecture.md#implementation-and-release) |
 | Visual design | The expanded player, Home, Search, Library and Settings have updated previews. Catalog detail and utility screens still need a visual follow-up. Final physical-device review, performance and accessibility checks remain. [Browse preview](android-ui-design/browse-review/README.md) · [Player preview](android-ui-design/player-review/README.md) |
-| Public release | Resolve which network catalog and audio resolver can ship. Verify clean installs, data retention across signed upgrades and the hosted update flow with the intended signing identity before publishing an APK. [Release plan](android-architecture.md#implementation-and-release) |
+| Public release | Resolve YouTube authorization and provide corresponding source. Verify clean installs, data retention across signed upgrades and the hosted update flow with the intended signing identity before publishing an APK. [Android distribution guide](../../mobile/DISTRIBUTION.md) · [Release plan](android-architecture.md#implementation-and-release) |
 
 Android uses in-queue drag handles and **Play next** or **Add to queue** from other screens. These work with the phone’s separate browsing and queue screens. Desktop tray, launch-at-login, taskbar controls, and integration with the local Discord desktop app are platform-specific. Android covers system playback controls through Media3. Android release notes and update behavior are part of release work.
 
