@@ -37,7 +37,7 @@ Download the latest release with the badges above: **Apple silicon** for an M-se
 
 **Windows.** Run the installer. It installs for your user account without administrator access.
 
-**Android.** Build the developer preview from source using the [Android setup](#android). The debug build includes the network catalog and playback. The release build currently supports local audio.
+**Android.** Build the developer preview from source using the [Android setup](#android). Debug and release builds share the music catalog and playback provider.
 
 Ondavi was originally named Viby. Installer filenames and some desktop paths still use the original name so existing installs can upgrade in place.
 
@@ -60,7 +60,7 @@ Ondavi was originally named Viby. Installer filenames and some desktop paths sti
 
 ### Android preview
 
-The native Kotlin and Compose app has background and lock-screen playback, a local library and playlists, listening history, and optional library sync and Connect with desktop. The debug preview also supports network search, offline downloads, and synced lyrics. See the [Android progress log](docs/mobile/android-progress.md) for the feature list, screenshots, and device test results.
+The native Kotlin and Compose app has background and lock-screen playback, network search, offline downloads, synced lyrics, a local library and playlists, listening history, and optional library sync and Connect with desktop. See the [Android progress log](docs/mobile/android-progress.md) for the feature list, screenshots, and device test results.
 
 ## A closer look
 
@@ -163,5 +163,7 @@ The full rules live in [CONTRIBUTING.md](CONTRIBUTING.md). Be decent to each oth
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE). The Ondavi name and logo are not covered by the license.
+
+Android APKs that bundle NewPipe Extractor are distributed under the GNU GPL version 3 as a combined work. See the [Android distribution terms and source instructions](mobile/DISTRIBUTION.md).
 
 <p align="center"><sub>Built with Electron, Svelte and TypeScript on desktop, and Kotlin, Jetpack Compose and Media3 on Android. Lyrics by LRCLIB.<br />Ondavi is an independent project, not affiliated with any music service or rights holder.</sub></p>

@@ -123,10 +123,10 @@ dependencies {
     implementation(libs.supabase.realtime)
     implementation(libs.ktor.okhttp)
     implementation(libs.work.runtime)
+    implementation(libs.newpipe)
+    implementation(libs.okhttp)
     ksp(libs.room.compiler)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.junit)
     coreLibraryDesugaring(libs.desugar.nio)
-    debugImplementation(libs.newpipe)
-    debugImplementation(libs.okhttp)
 }
