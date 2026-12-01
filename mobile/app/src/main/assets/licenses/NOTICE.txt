@@ -1,0 +1,43 @@
+Ondavi Android
+
+The combined Android APK is distributed under the GNU General Public License,
+version 3 (GPL-3.0.txt). The original Ondavi source is available under the
+Apache License, version 2.0 (Apache-2.0.txt), with its existing notices.
+
+Ondavi Android source and distribution instructions
+https://github.com/Rei-SU/Ondavi
+See mobile/DISTRIBUTION.md at the revision supplied with the APK.
+
+NewPipe Extractor v0.27.1
+Copyright NewPipe e.V. and NewPipe Extractor contributors.
+GPL-3.0-or-later. See GPL-3.0.txt and the notices in the upstream source.
+https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.1
+
+nanojson (TeamNewPipe fork)
+Copyright 2011 The nanojson Authors.
+Apache License, version 2.0. See Apache-2.0.txt.
+https://github.com/TeamNewPipe/nanojson/tree/e9d656ddb49a412a5a0a5d5ef20ca7ef09549996
+
+Rhino and Rhino Script Engine 1.8.1
+Mozilla Public License, version 2.0. See rhino-MPL-2.0.txt.
+https://github.com/mozilla/rhino/tree/Rhino1_8_1_Release
+
+Protocol Buffers Java Lite 4.36.2
+Copyright 2008 Google Inc. BSD 3-Clause. See protobuf-BSD-3-Clause.txt.
+https://github.com/protocolbuffers/protobuf/tree/v36.2
+
+jsoup 1.24.1
+Copyright Jonathan Hedley. MIT license. See jsoup-MIT.txt.
+https://github.com/jhy/jsoup/tree/jsoup-1.24.1
+
+JSR-305 annotations 3.0.2
+Apache License, version 2.0. See Apache-2.0.txt.
+https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/
+
+OkHttp for Android 5.5.0
+Copyright Square, Inc. Apache License, version 2.0. See Apache-2.0.txt.
+https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp-android/5.5.0/
+
+BBH Bartle
+Copyright 2025 The BBH Project Authors. SIL Open Font License, version 1.1.
+See bbh-bartle-OFL.txt.

@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -187,6 +188,57 @@ class MediaCacheTest {
     }
 
     @Test
+    fun desktopTransferStartsPlaybackAtTheTransferredPosition() = runBlocking {
+        val message = JSONObject("""{
+            "type":"command","command":{
+                "kind":"transfer-in","id":"desktop-transfer","from":"desktop-device-0002",
+                "target":"android-device-0001","issuedAt":1700000000000,
+                "session":{"track":null,"queue":[
+                    {"id":"aaaaaaaaaaa","title":"Track A","artist":"Artist","durationSec":180}
+                ],"index":0,"position":38.525,"playing":true,"shuffle":false,"repeat":"off"}
+            }
+        }""")
+        val received = ConnectInbox("android-device-0001").receive(message, 1_700_000_000_000, 0)
+            as ConnectMessage.Command
+        val transfer = received.command.action as ConnectAction.TransferIn
+        val queue = requireNotNull(transfer.session.androidQueue())
+        assertEquals(38_525L, queue.positionMs)
+
+        val opened = CompletableDeferred<Uri>()
+        val audio = wav(seconds = 40)
+        val source = DataSource.Factory {
+            val fixture = ByteArrayDataSource(audio)
+            object : DataSource by fixture {
+                override fun open(dataSpec: DataSpec): Long {
+                    opened.complete(dataSpec.uri)
+                    return fixture.open(dataSpec)
+                }
+            }
+        }
+        withContext(Dispatchers.Main) {
+            val started = CompletableDeferred<Long>()
+            val player = ExoPlayer.Builder(context)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(source)).build()
+            try {
+                player.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (isPlaying) started.complete(player.currentPosition)
+                    }
+                })
+                player.setMediaItems(queue.songs.map { it.queueItem(AudioQuality.Best) }, queue.index, queue.positionMs)
+                player.prepare()
+                player.playWhenReady = transfer.session.playing
+                withTimeout(10_000) {
+                    assertEquals(best, opened.await())
+                    assertTrue(started.await() in queue.positionMs..queue.positionMs + 500)
+                }
+            } finally {
+                player.release()
+            }
+        }
+    }
+
+    @Test
     fun playerRecoversFromBrokenDownloadAndKeepsQueueAndPosition() = runBlocking {
         withCache { disk ->
             val refreshes = AtomicInteger()
@@ -256,8 +308,8 @@ class MediaCacheTest {
         }
     }
 
-    private fun wav(): ByteArray {
-        val size = 16_000
+    private fun wav(seconds: Int = 1): ByteArray {
+        val size = 16_000 * seconds
         return ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN)
             .put("RIFF".encodeToByteArray()).putInt(36 + size).put("WAVEfmt ".encodeToByteArray())
             .putInt(16).putShort(1).putShort(1).putInt(8_000).putInt(16_000)
